@@ -42,6 +42,9 @@ DB 테이블 11개와 함께 회원가입·로그인, 물품 등록/조회, 찜,
 | 안전 장소 추천 (v3) | 참여자가 **각자 자기 위치만** 제출 → 서버가 중간 지점 주변 안전 장소(경찰관서·CCTV 밀집 구역)를 점수 순으로 추천. 상대 좌표·중간 지점은 앱에 내려가지 않음. 데이터는 공공데이터 CSV를 `load-safe-places.mjs`로 적재 |
 | 거래 약속·도착 판별 (v3) | 약속 제안 → 상대 확정(물품 자동 `RESERVED`) → 약속 시각 ±60분 안에 GPS로 도착 확인(반경 100m) → 둘 다 도착하면 `DONE`. 취소 시 물품 `ON_SALE` 복귀 |
 | 신고 (v3) | 유저·물품·메시지 신고 저장. 자기 자신·내 물품·내 메시지 신고 금지, 같은 대상 중복 신고 방지 |
+| 사진 업로드 (v4) | multipart로 받아 EC2 디스크에 저장(5MB, jpg/png/webp — 확장자가 아닌 **매직 바이트**로 검사), 무작위 파일명, `/api/files/{name}` 으로 서빙 |
+| AI 카테고리 추천 (v4) | 업로드한 사진을 AI 서버 `/classify`에 보내 카테고리를 **추천**(최종 선택은 사용자). DB 카테고리 목록을 함께 보내 AI가 지어낸 이름을 차단 |
+| 물품 인증 v2 (v4) | AI `/verify`에 사진+카테고리+시리얼을 보내 검사. 검사별 상세(`checks`: 사진-카테고리 일치, OCR, AI생성·도용 의심)는 **AI가 구현한 것만** 받아 `detail_json`에 저장 |
 
 모든 처리는 트랜잭션으로 묶여 있어 **전부 성공하거나 전부 취소**됩니다.
 
@@ -95,6 +98,8 @@ shinjung-next/
 │   ├── schema.sql                   테이블 17개 생성 (v3, 새 DB용)
 │   ├── migration-v2.sql             v1 → v2 (데이터 보존, 두 번 실행해도 안전)
 │   ├── migration-v3.sql             v2 → v3: 채팅·안전 장소·약속·신고·후기 (데이터 보존, 두 번 실행해도 안전)
+│   ├── migration-v4.sql             v3 → v4: 인증 상세(detail_json) (데이터 보존, 두 번 실행해도 안전)
+│   ├── seed-categories.sql          카테고리 5종 (AI 분류 대상 — 두 번 실행해도 안전)
 │   ├── seed-badges.sql              뱃지 기본 데이터 (선택)
 │   ├── load-safe-places.mjs         공공데이터 CSV(경찰관서, CCTV) → safe_place 적재용 SQL 생성기
 │   ├── constants.js                 판매 상태·평가 역할·뱃지 조건 형식 등 고정 값
@@ -108,7 +113,10 @@ shinjung-next/
 │   ├── user-service.js / user-route.js        유저 프로필·유저별 물품·내 거래 내역
 │   ├── social-service.js / social-route.js    찜·차단·뱃지 (+뱃지 자동 부여 헬퍼)
 │   ├── trade-service.js / trade-route.js      거래 완료
-│   ├── item-auth-service.js / item-auth-route.js  물품 인증(AI 호출)
+│   ├── ai-service.js                AI 서버 호출 공통부 (기본주소+/classify·/verify, 8초 타임아웃)
+│   ├── upload-service.js / upload-route.js    사진 업로드·서빙 (EC2 디스크)
+│   ├── classify-service.js / classify-route.js  AI 카테고리 추천
+│   ├── item-auth-service.js / item-auth-route.js  물품 인증 v2 (AI /verify, checks)
 │   ├── eval-service.js / eval-route.js        거래 평가·신뢰점수 계산·한 줄 후기
 │   ├── chat-service.js / chat-route.js        1:1 채팅(폴링)·읽음·채팅방 거래 완료
 │   ├── place-service.js / place-route.js      위치 제출·안전 장소 추천
@@ -122,6 +130,7 @@ shinjung-next/
 │       ├── auth-api.js  category-api.js  item-api.js  user-api.js
 │       ├── social-api.js  item-auth-api.js  eval-api.js  trade-api.js
 │       ├── chat-api.js(폴링 도우미 포함)  place-api.js  appointment-api.js  report-api.js
+│       ├── upload-api.js  (사진 업로드 + AI 분류 추천)
 ├── docs/AI_SERVER_SPEC.md           Python AI 서버가 맞춰야 할 요청·응답 규격
 ├── ai-mock/ai_mock_server.py        AI 모의 서버 (Python 3만으로 실행)
 ├── .env.example                     환경 변수 예시
@@ -262,7 +271,10 @@ erDiagram
 | PUT `/api/items/{itemId}` | 물품 수정 — 바꿀 항목만 `{title?, price?, content?, categoryId?, itemImage?}` | 필요(판매자 본인) | 200 |
 | PATCH `/api/items/{itemId}/status` | 판매 상태 전환 `{salesStatus: "ON_SALE" \| "RESERVED"}` | 필요(판매자 본인) | 200 |
 | DELETE `/api/items/{itemId}` | 물품 삭제 (판매 완료 전까지, 찜·인증 기록도 함께 삭제) | 필요(판매자 본인) | 200 |
-| POST `/api/items/{itemId}/authenticate` | 물품 인증 `{authType, serialNumber?, authImage?}` — AI 호출 | 필요(판매자 본인) | 201 |
+| POST `/api/items/{itemId}/authenticate` | 물품 인증 `{authType, serialNumber?, fileName? 또는 authImage?}` — AI `/verify` 호출, 응답에 `checks` 포함 | 필요(판매자 본인) | 201 |
+| POST `/api/uploads` | 사진 올리기 (multipart, 항목명 `image`, 5MB, jpg/png/webp) → `{fileName, url}` | 필요 | 201 |
+| GET `/api/files/{fileName}` | 올린 사진 보기 | — | 200 |
+| POST `/api/items/classify` | 사진의 카테고리 AI 추천 `{fileName}` → `{recommended, candidates}` | 필요 | 200 |
 | POST `/api/wishlist` | 찜 토글 `{itemId}` → `{wished: true/false}` | 필요 | 200 |
 | GET `/api/wishlist` | 내 찜 목록 | 필요 | 200 |
 | POST `/api/blocks` | 유저 차단 `{targetUserId}` | 필요 | 201 |
@@ -345,7 +357,8 @@ AI 서버 규격과 모의 서버 사용법: `docs/AI_SERVER_SPEC.md`
 | `DB_SSL_CA_FILE` | `/home/ec2-user/global-bundle.pem` | `verify-full`일 때 RDS 인증서 경로 |
 | `SESSION_SECRET` | 32자 이상 임의 문자열 | **(신규)** 로그인 토큰 서명 키. 없으면 로그인 API가 500으로 알려줌. 생성: `openssl rand -base64 32` |
 | `COOKIE_SECURE` | `true` | **(신규, 선택)** HTTPS 적용 후에만 켜기. 쿠키를 HTTPS 전용으로 만듦 |
-| `AI_SERVER_URL` | `http://127.0.0.1:8600/verify` | **(신규, 선택)** Python AI 서버 주소. 없으면 물품 인증만 503 |
+| `AI_SERVER_URL` | `http://127.0.0.1:8600` | (선택) Python AI 서버 **기본 주소** — 백엔드가 `/classify`·`/verify`를 붙여 호출. 없으면 AI 기능만 503 (예전처럼 `/verify`까지 적어도 동작) |
+| `UPLOAD_DIR` | `/home/ec2-user/shinjung-uploads` | (선택) 사진 저장 폴더. 없으면 프로젝트 폴더의 `uploads/` |
 | `AI_SERVER_TIMEOUT_MS` | `8000` | **(신규, 선택)** AI 응답 대기 한도(밀리초, 기본 8000) |
 
 ---
@@ -435,6 +448,20 @@ mysql -h <RDS주소> -u admin -p --ssl-ca=$HOME/global-bundle.pem --ssl-verify-s
 # 3) 코드 재배포 (아래 "평소 코드 반영")
 ```
 
+### v4(사진 업로드·AI 분류·인증 v2)를 처음 반영할 때
+
+```
+# 1) DB: 인증 상세 컬럼 + 카테고리 5종 (둘 다 두 번 실행해도 안전)
+mysql -h <RDS주소> -u admin -p --ssl-ca=$HOME/global-bundle.pem --ssl-verify-server-cert < backend/migration-v4.sql
+mysql -h <RDS주소> -u admin -p --ssl-ca=$HOME/global-bundle.pem --ssl-verify-server-cert < backend/seed-categories.sql
+# 2) nginx 업로드 크기 제한 풀기 (기본 1MB → 사진 5MB 통과하도록, 한 번만)
+sudo sed -i '/proxy_http_version/a\        client_max_body_size 6m;' /etc/nginx/conf.d/sinjung.conf && sudo nginx -t && sudo systemctl reload nginx
+# 3) 코드 재배포 (아래 "평소 코드 반영")
+# 4) AI 연동 시점에: .env.local 에 AI_SERVER_URL=http://<AI서버>:8600 추가 후 pm2 restart sinjung-backend --update-env
+#    AI 완성 전에는 모의 서버로 테스트 가능: python3 ai-mock/ai_mock_server.py
+```
+업로드된 사진은 `uploads/` 폴더(또는 UPLOAD_DIR)에 쌓이며 git과 무관하므로 재배포해도 지워지지 않습니다.
+
 ### 평소 코드 반영
 
 ```
@@ -490,6 +517,8 @@ cookies.txt
 | 안전 장소 추천의 위치 노출 | 중간 지점은 돌려주지 않지만, 추천 목록으로 반경(기본 1km) 안의 대략적 범위는 짐작 가능 |
 | 안전 장소 데이터 | 비어 있음. 공공데이터 CSV를 `load-safe-places.mjs`로 적재해야 추천이 나옴 (그 전에는 빈 목록) |
 | 신고 처리 화면 없음 | DB에 기록만 됨. 확인은 `SELECT * FROM report` |
+| AI 판별 기능의 한계 | `aiGenerated`(AI 생성 사진)·`stolenImage`(도용) 검사는 규격에 자리만 있고 AI 서버가 구현해야 동작. 도용 판별은 무료 역검색 API가 없어 보류 |
+| 업로드 사진 정리 없음 | 물품을 지워도 사진 파일은 디스크에 남음 (용량 문제 생기면 정리 스크립트 추가 예정) |
 
 ### 향후 계획
 
@@ -507,7 +536,8 @@ cookies.txt
 - [x] 거래 약속·도착 판별(100m, ±60분), 확정 시 자동 RESERVED
 - [x] 신고, 평가 한 줄 후기
 - [ ] 안전 장소 공공데이터 실제 적재 (CSV 확보 후)
-- [ ] 이미지 업로드 (S3 등)
+- [x] 사진 업로드 (EC2 디스크, 5MB, 매직 바이트 검사)
+- [x] AI 카테고리 추천 + 물품 인증 v2 (규격 v2, 모의 서버, AI 모델은 팀원 구현 대기)
 - [ ] 서버 측 검색·정렬 (현재 프론트 처리)
 - [ ] 실제 Python AI 모델 서버 (팀원, `docs/AI_SERVER_SPEC.md` 규격)
 - [ ] 도메인 연결과 HTTPS 적용

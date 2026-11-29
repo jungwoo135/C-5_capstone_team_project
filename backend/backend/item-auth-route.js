@@ -16,12 +16,16 @@ export async function authenticateItemHandler(request, context) {
     if (authType.length < 1 || authType.length > 50) {
       return errorResponse(400, "authType은 1~50자여야 합니다.");
     }
-    const { serialNumber, authImage } = body;
+    const { serialNumber, authImage, fileName } = body;
     if (serialNumber != null && (typeof serialNumber !== "string" || serialNumber.length > 200)) {
       return errorResponse(400, "serialNumber는 200자 이하여야 합니다.");
     }
     if (authImage != null && (typeof authImage !== "string" || authImage.length > 500)) {
       return errorResponse(400, "authImage는 500자 이하의 주소여야 합니다.");
+    }
+    // 사진은 둘 중 하나로: fileName(/api/uploads로 올린 파일, 권장) 또는 authImage(외부 주소)
+    if (fileName != null && typeof fileName !== "string") {
+      return errorResponse(400, "fileName은 문자열이어야 합니다.");
     }
 
     const result = await authenticateItem({
@@ -30,6 +34,7 @@ export async function authenticateItemHandler(request, context) {
       authType,
       serialNumber: serialNumber ?? null,
       authImage: authImage ?? null,
+      fileName: fileName ?? null,
     });
     return Response.json(result, { status: 201 });
   } catch (error) {

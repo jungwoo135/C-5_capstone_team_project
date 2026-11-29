@@ -1,5 +1,7 @@
 -- ============================================================
--- 신중: 신뢰가는 중고거래 - MariaDB 전체 스키마 v3 (테이블 17개)
+-- 신중: 신뢰가는 중고거래 - MariaDB 전체 스키마 v4 (테이블 17개)
+--
+-- v3 → v4: item_authentication.detail_json 추가 (운영 DB는 migration-v4.sql 사용)
 --
 -- v2에서 바뀐 점 (이미 v2로 만든 DB는 이 파일 대신 migration-v3.sql을 실행하세요)
 --   1. 1:1 채팅: chat_room, chat_message
@@ -107,6 +109,7 @@ CREATE TABLE item_authentication (
     serial_number     VARCHAR(200) NULL COMMENT '시리얼 번호',
     auth_image        VARCHAR(500) NULL COMMENT '인증 사진',
     reliability_score DOUBLE       NOT NULL COMMENT '신뢰도 수치 (0~100, AI가 계산)',
+    detail_json       TEXT NULL COMMENT 'AI 검사별 상세 결과(JSON)',
     PRIMARY KEY (auth_id),
     CONSTRAINT fk_item_authentication_item FOREIGN KEY (item_id) REFERENCES item (item_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='물품 인증';
