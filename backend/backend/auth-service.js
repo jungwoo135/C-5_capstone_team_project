@@ -118,7 +118,11 @@ export function getAuthUser(request) {
   if (!token) return null;
   const payload = verifyToken(token);
   if (!payload || !Number.isSafeInteger(payload.uid) || payload.uid < 1) return null;
-  return { userId: payload.uid, nickname: typeof payload.nick === "string" ? payload.nick : "" };
+  return {
+    userId: payload.uid,
+    nickname: typeof payload.nick === "string" ? payload.nick : "",
+    email: typeof payload.email === "string" ? payload.email : null, // 예전 토큰에는 없을 수 있음
+  };
 }
 
 /** 로그인이 필요한 기능에서 씁니다. 로그인하지 않았으면 401 오류를 던집니다. */
@@ -132,39 +136,60 @@ function isDuplicateError(error) {
   return error?.code === "ER_DUP_ENTRY" || error?.errno === 1062 || /duplicate/i.test(error?.message ?? "");
 }
 
-/** 회원가입: 닉네임 중복을 확인하고 유저를 만듭니다. */
-export async function signup({ nickname, password, regionCode }) {
+/**
+ * 회원가입: 이메일·닉네임 중복을 확인하고 유저를 만듭니다.
+ * 이메일은 로그인 ID, 닉네임은 다른 사람에게 보이는 이름입니다. 둘 다 중복 불가.
+ */
+export async function signup({ email, nickname, password, regionCode, regionName }) {
   const passwordHash = await hashPassword(password);
+  // 같은 이메일을 대소문자만 다르게 두 번 가입하지 못하도록 소문자로 통일해 저장합니다.
+  const normalizedEmail = email.trim().toLowerCase();
   let result;
   try {
     result = await query(
-      "INSERT INTO users (nickname, password_hash, region_code) VALUES (?, ?, ?)",
-      [nickname, passwordHash, regionCode],
+      "INSERT INTO users (email, nickname, password_hash, region_code, region_name) VALUES (?, ?, ?, ?, ?)",
+      [normalizedEmail, nickname, passwordHash, regionCode, regionName],
     );
   } catch (error) {
-    // 닉네임 UNIQUE 제약 덕분에, 동시에 같은 닉네임으로 가입해도 한 명만 성공합니다.
-    if (isDuplicateError(error)) throw new ApiError(409, "이미 사용 중인 닉네임입니다.");
+    // UNIQUE 제약 덕분에, 동시에 같은 값으로 가입해도 한 명만 성공합니다.
+    if (isDuplicateError(error)) {
+      // 어느 쪽이 겹쳤는지 알려 주기 위해 한 번 더 확인합니다.
+      const dup = await query("SELECT email FROM users WHERE email = ? OR nickname = ? LIMIT 1", [normalizedEmail, nickname]);
+      const byEmail = dup.length > 0 && dup[0].email === normalizedEmail;
+      throw new ApiError(409, byEmail ? "이미 가입된 이메일입니다." : "이미 사용 중인 닉네임입니다.");
+    }
     throw error;
   }
-  return { userId: Number(result.insertId), nickname, trustScore: 50 };
+  return { userId: Number(result.insertId), email: normalizedEmail, nickname, regionCode, regionName, trustScore: 50 };
 }
 
-/** 로그인: 닉네임과 비밀번호를 확인하고 토큰을 발급합니다. */
-export async function login({ nickname, password }) {
-  const rows = await query(
-    "SELECT user_id, nickname, password_hash, trust_score FROM users WHERE nickname = ?",
-    [nickname],
-  );
+/**
+ * 로그인: 이메일(기본) 또는 닉네임(예전 계정 호환용)과 비밀번호를 확인하고 토큰을 발급합니다.
+ * 둘 중 하나만 넘기면 됩니다. 이메일이 있으면 이메일로 찾습니다.
+ */
+export async function login({ email = null, nickname = null, password }) {
+  const rows = email
+    ? await query(
+        "SELECT user_id, email, nickname, password_hash, trust_score, region_code, region_name FROM users WHERE email = ?",
+        [email.trim().toLowerCase()],
+      )
+    : await query(
+        "SELECT user_id, email, nickname, password_hash, trust_score, region_code, region_name FROM users WHERE nickname = ?",
+        [nickname],
+      );
   const user = rows[0];
-  // 유저가 없어도 비밀번호가 틀려도 같은 문구로 답해, 닉네임 존재 여부를 밖에서 알 수 없게 합니다.
+  // 유저가 없어도 비밀번호가 틀려도 같은 문구로 답해, 계정 존재 여부를 밖에서 알 수 없게 합니다.
   const passwordOk = user ? await verifyPassword(password, user.password_hash) : false;
-  if (!passwordOk) throw new ApiError(401, "닉네임 또는 비밀번호가 올바르지 않습니다.");
-  const token = signToken({ uid: Number(user.user_id), nick: user.nickname });
+  if (!passwordOk) throw new ApiError(401, "이메일(또는 닉네임) 또는 비밀번호가 올바르지 않습니다.");
+  const token = signToken({ uid: Number(user.user_id), nick: user.nickname, email: user.email ?? null });
   return {
     token,
     user: {
       userId: Number(user.user_id),
+      email: user.email ?? null,
       nickname: user.nickname,
+      regionCode: String(user.region_code),
+      regionName: user.region_name ?? null,
       trustScore: Number(user.trust_score),
     },
   };

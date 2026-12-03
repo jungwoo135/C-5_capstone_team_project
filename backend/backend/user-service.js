@@ -37,7 +37,7 @@ async function getRecentReviews(userId) {
 /** 유저 프로필: 기본 정보 + 등록 물품 수 + 거래 횟수 + 뱃지 + 받은 후기 (누구나 볼 수 있는 정보만) */
 export async function getUserProfile(userId) {
   const rows = await query(
-    `SELECT u.user_id, u.nickname, u.region_code, u.trust_score,
+    `SELECT u.user_id, u.nickname, u.region_code, u.region_name, u.trust_score,
             (SELECT COUNT(*) FROM item i WHERE i.seller_id = u.user_id) AS item_count,
             (SELECT COUNT(*) FROM item_sales s WHERE s.seller_id = u.user_id) AS sales_count,
             (SELECT COUNT(*) FROM item_purchase p WHERE p.buyer_id = u.user_id) AS purchase_count
@@ -53,6 +53,7 @@ export async function getUserProfile(userId) {
     userId: Number(row.user_id),
     nickname: row.nickname,
     regionCode: String(row.region_code),
+    regionName: row.region_name ?? null, // v6 이전 계정은 null
     trustScore: Number(row.trust_score),
     itemCount: Number(row.item_count),
     salesCount,

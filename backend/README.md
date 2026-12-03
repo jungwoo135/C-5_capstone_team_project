@@ -99,6 +99,8 @@ shinjung-next/
 │   ├── migration-v2.sql             v1 → v2 (데이터 보존, 두 번 실행해도 안전)
 │   ├── migration-v3.sql             v2 → v3: 채팅·안전 장소·약속·신고·후기 (데이터 보존, 두 번 실행해도 안전)
 │   ├── migration-v4.sql             v3 → v4: 인증 상세(detail_json) (데이터 보존, 두 번 실행해도 안전)
+│   ├── migration-v5.sql             v4 → v5: users.email (로그인 ID) (데이터 보존, 두 번 실행해도 안전)
+│   ├── migration-v6.sql             v5 → v6: users.region_name (데이터 보존, 두 번 실행해도 안전)
 │   ├── seed-categories.sql          카테고리 5종 (AI 분류 대상 — 두 번 실행해도 안전)
 │   ├── seed-badges.sql              뱃지 기본 데이터 (선택)
 │   ├── load-safe-places.mjs         공공데이터 CSV(경찰관서, CCTV) → safe_place 적재용 SQL 생성기
@@ -259,8 +261,8 @@ erDiagram
 
 | 메서드·주소 | 기능 | 로그인 | 성공 코드 |
 | --- | --- | --- | --- |
-| POST `/api/auth/signup` | 회원가입 `{nickname, password, regionCode}` (성공 시 바로 로그인 상태) | — | 201 |
-| POST `/api/auth/login` | 로그인 `{nickname, password}` | — | 200 |
+| POST `/api/auth/signup` | 회원가입 `{email, nickname, password, regionCode, regionName}` — regionCode는 법정동코드 10자리 숫자, regionName은 표시용 지역 이름 (성공 시 바로 로그인 상태) | — | 201 |
+| POST `/api/auth/login` | 로그인 `{email, password}` (이메일 없는 예전 계정은 `{nickname, password}`도 허용) | — | 200 |
 | POST `/api/auth/logout` | 로그아웃 (쿠키 삭제) | — | 200 |
 | GET `/api/auth/me` | 지금 로그인한 사용자 | 필요 | 200 |
 | GET `/api/health` | 서버 동작 확인 (DB를 쓰지 않음, 연결 점검용) | — | 200 |
@@ -393,7 +395,7 @@ mysql -u root -p shinjung -e "INSERT INTO category(category_name) VALUES('가전
 ### curl로 확인 (Mac/Linux 기준, Windows는 작은따옴표 대신 큰따옴표+`\"`)
 
 ```
-curl -i -c cookies.txt -X POST http://localhost:3000/api/auth/signup -H 'Content-Type: application/json' -d '{"nickname":"테스터","password":"pass12345","regionCode":"11"}'
+curl -i -c cookies.txt -X POST http://localhost:3000/api/auth/signup -H 'Content-Type: application/json' -d '{"email":"tester@example.com","nickname":"테스터","password":"pass12345","regionCode":"1168010100","regionName":"서울특별시 강남구 역삼동"}'
 curl -i -b cookies.txt -X POST http://localhost:3000/api/items -H 'Content-Type: application/json' -d '{"categoryId":1,"title":"노트북","price":500000,"content":"상태 좋아요"}'
 curl -s http://localhost:3000/api/items
 ```
@@ -461,6 +463,21 @@ sudo sed -i '/proxy_http_version/a\        client_max_body_size 6m;' /etc/nginx/
 #    AI 완성 전에는 모의 서버로 테스트 가능: python3 ai-mock/ai_mock_server.py
 ```
 업로드된 사진은 `uploads/` 폴더(또는 UPLOAD_DIR)에 쌓이며 git과 무관하므로 재배포해도 지워지지 않습니다.
+
+### v5(이메일 로그인)를 처음 반영할 때
+
+```
+mysql -h <RDS주소> -u admin -p --ssl-ca=$HOME/global-bundle.pem --ssl-verify-server-cert < backend/migration-v5.sql
+```
+기존 계정(이메일 없음)은 닉네임으로 계속 로그인되고, 새 계정은 이메일로 가입·로그인합니다.
+
+### v6(법정동코드 + 지역 이름)를 처음 반영할 때
+
+```
+mysql -h <RDS주소> -u admin -p --ssl-ca=$HOME/global-bundle.pem --ssl-verify-server-cert < backend/migration-v6.sql
+```
+가입 API가 `regionCode`를 **법정동코드 10자리 숫자**만 받고 `regionName`(표시용 이름)을 함께 요구합니다. 기존 계정의 짧은 코드는 그대로 두며 프로필에 그대로 보입니다 (`regionName`은 null).
+지역 이름을 함께 저장하는 이유: 행정구역 개편으로 코드가 바뀌어도(예: 강원 42→51, 전북 45→52) 가입 시점 이름을 계속 보여줄 수 있습니다.
 
 ### 평소 코드 반영
 

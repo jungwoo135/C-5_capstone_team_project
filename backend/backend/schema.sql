@@ -1,7 +1,9 @@
 -- ============================================================
--- 신중: 신뢰가는 중고거래 - MariaDB 전체 스키마 v4 (테이블 17개)
+-- 신중: 신뢰가는 중고거래 - MariaDB 전체 스키마 v6 (테이블 17개)
 --
 -- v3 → v4: item_authentication.detail_json 추가 (운영 DB는 migration-v4.sql 사용)
+-- v4 → v5: users.email 추가 (로그인 ID, UNIQUE) (운영 DB는 migration-v5.sql 사용)
+-- v5 → v6: users.region_name 추가, region_code는 법정동코드 10자리로 통일 (운영 DB는 migration-v6.sql 사용)
 --
 -- v2에서 바뀐 점 (이미 v2로 만든 DB는 이 파일 대신 migration-v3.sql을 실행하세요)
 --   1. 1:1 채팅: chat_room, chat_message
@@ -43,11 +45,14 @@ CREATE TABLE users (
     sales_record_id    BIGINT       NULL COMMENT '판매 기록',
     purchase_record_id BIGINT       NULL COMMENT '구매 기록',
     nickname           VARCHAR(50)  NOT NULL COMMENT '닉네임',
+    email              VARCHAR(255) NULL COMMENT '이메일 (로그인 ID, 소문자 저장). v5 이전 계정은 NULL',
     password_hash      VARCHAR(255) NOT NULL COMMENT '비밀번호 해시 (비밀번호 원문은 저장하지 않음)',
-    region_code        VARCHAR(50)  NOT NULL COMMENT '지역 코드',
+    region_code        VARCHAR(50)  NOT NULL COMMENT '법정동코드 10자리 (시도2+시군구3+읍면동3+리2). v6부터 API가 10자리 숫자만 허용',
+    region_name        VARCHAR(100) NULL COMMENT '지역 이름 (예: 서울특별시 강남구 역삼동). 코드가 개편돼도 표시용으로 유지. v6 이전 계정은 NULL',
     trust_score        INT          DEFAULT 50 COMMENT '신뢰점수',
     PRIMARY KEY (user_id),
-    CONSTRAINT uk_users_nickname UNIQUE (nickname)
+    CONSTRAINT uk_users_nickname UNIQUE (nickname),
+    CONSTRAINT uk_users_email UNIQUE (email)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='유저';
 
 -- 3. 물품

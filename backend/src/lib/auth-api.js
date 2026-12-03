@@ -25,14 +25,20 @@ const jsonPost = (data) => ({
   body: JSON.stringify(data),
 });
 
-/** 회원가입. 성공하면 바로 로그인 상태가 됩니다. */
-export async function signup({ nickname, password, regionCode }) {
-  return callApi("/api/auth/signup", jsonPost({ nickname, password, regionCode }));
+/**
+ * 회원가입. 성공하면 바로 로그인 상태가 됩니다.
+ * email(로그인 ID), nickname(다른 사람에게 보이는 이름), password(8~72자),
+ * regionCode(법정동코드 10자리 숫자, 예 "1168010100"), regionName(지역 이름, 예 "서울특별시 강남구 역삼동") 모두 필수.
+ * 응답 { user: { userId, email, nickname, regionCode, regionName, trustScore } }
+ * 409 = 이미 가입된 이메일 또는 이미 쓰는 닉네임 (detail 문구로 구분)
+ */
+export async function signup({ email, nickname, password, regionCode, regionName }) {
+  return callApi("/api/auth/signup", jsonPost({ email, nickname, password, regionCode, regionName }));
 }
 
-/** 로그인 */
-export async function login({ nickname, password }) {
-  return callApi("/api/auth/login", jsonPost({ nickname, password }));
+/** 로그인 (이메일 + 비밀번호). 응답 { user: { userId, email, nickname, regionCode, regionName, trustScore } }, 401 = 불일치 */
+export async function login({ email, password }) {
+  return callApi("/api/auth/login", jsonPost({ email, password }));
 }
 
 /** 로그아웃 */
