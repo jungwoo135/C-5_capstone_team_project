@@ -1,8 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
-  KeyboardAvoidingView,
   Pressable,
-  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -11,7 +9,10 @@ import {
 import { router, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import Ionicons from '@expo/vector-icons/Ionicons';
+import { useListingPhotos } from '../components/listing-photos';
+import ProductImage from '../components/product-image';
 import { COLORS } from '../constants/theme';
 
 const palette = {
@@ -24,8 +25,11 @@ const palette = {
 
 export default function RegisterScreen() {
   const [price, setPrice] = useState('');
+  const { photos, setPhotos } = useListingPhotos();
   const { category, group } = useLocalSearchParams<{ category?: string; group?: string }>();
   const categoryLabel = group && category ? `${group} · ${category}` : category;
+
+  useEffect(() => () => setPhotos([]), [setPhotos]);
 
   return (
     <SafeAreaView style={styles.screen} edges={['top', 'bottom']}>
@@ -34,18 +38,31 @@ export default function RegisterScreen() {
         <Pressable accessibilityRole="button" accessibilityLabel="뒤로 가기" hitSlop={10}
           onPress={() => {
             if (router.canGoBack()) router.back();
-            else router.replace('/');
+            else router.replace('/home');
           }}>
           <Ionicons name="arrow-back" size={23} color={COLORS.text} />
         </Pressable>
         <Text accessibilityRole="header" style={styles.heading}>매물 작성</Text>
       </View>
 
-      <KeyboardAvoidingView style={styles.body} behavior={process.env.EXPO_OS === 'ios' ? 'padding' : undefined}>
-        <ScrollView style={styles.body} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-          <Pressable disabled accessibilityRole="button" style={styles.photo}>
-            <Ionicons name="camera-outline" size={23} color={COLORS.primary} />
-            <Text style={styles.photoLabel}>사진 추가</Text>
+      <View style={styles.body}>
+        <KeyboardAwareScrollView
+          style={styles.body}
+          contentContainerStyle={styles.content}
+          keyboardShouldPersistTaps="handled"
+          bottomOffset={16}
+        >
+          <Pressable accessibilityRole="button" style={styles.photo}
+            accessibilityLabel={photos.length ? `사진 관리, 선택한 사진 ${photos.length}장` : '사진 추가'}
+            onPress={() => router.push('/register-photos')}>
+            {photos[0] ? (
+              <ProductImage uri={photos[0].uri} style={styles.photoPreview} />
+            ) : (
+              <>
+                <Ionicons name="camera-outline" size={23} color={COLORS.primary} />
+                <Text style={styles.photoLabel}>사진 추가</Text>
+              </>
+            )}
           </Pressable>
 
           <View style={styles.field}>
@@ -86,14 +103,14 @@ export default function RegisterScreen() {
             <Text style={styles.note}>금광동 · 동네인증 대기</Text>
           </View>
           <Text style={styles.notice}>사진과 필수 정보를 입력한 뒤 등록할 수 있어요.</Text>
-        </ScrollView>
+        </KeyboardAwareScrollView>
 
         <View style={styles.footer}>
           <Pressable disabled accessibilityRole="button" style={styles.submit}>
             <Text style={styles.submitLabel}>등록하기</Text>
           </Pressable>
         </View>
-      </KeyboardAvoidingView>
+      </View>
     </SafeAreaView>
   );
 }
@@ -109,6 +126,7 @@ const styles = StyleSheet.create({
     borderWidth: 1, borderColor: palette.border, borderRadius: 16, backgroundColor: palette.surface,
   },
   photoLabel: { color: COLORS.primary, fontSize: 12 },
+  photoPreview: { width: 86, height: 86, borderRadius: 15 },
   field: { marginTop: 14, gap: 7 },
   label: { color: COLORS.muted, fontSize: 13, fontWeight: '700' },
   input: {

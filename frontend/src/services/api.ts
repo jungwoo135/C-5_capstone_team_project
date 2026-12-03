@@ -2,10 +2,17 @@
 const API_BASE_URL =
   process.env.EXPO_PUBLIC_API_URL?.replace(/\/+$/, '');
 
+export function requireSecureApi() {
+  if (!API_BASE_URL?.startsWith('https://')) {
+    throw new ApiError('회원가입과 로그인에 사용할 HTTPS 서버 주소를 설정해 주세요.');
+  }
+}
+
 export class ApiError extends Error {
   constructor(
     message: string,
-    public status?: number
+    public status?: number,
+    public detail?: string
   ) {
     super(message);
     this.name = 'ApiError';
@@ -14,7 +21,7 @@ export class ApiError extends Error {
 
 export async function apiRequest<T>(
   endpoint: string,
-  options: RequestInit = {}
+  { skipBody = false, ...options }: RequestInit & { skipBody?: boolean } = {}
 ): Promise<T> {
   if (!API_BASE_URL) {
     throw new ApiError(
@@ -44,13 +51,15 @@ export async function apiRequest<T>(
     );
 
     if (!response.ok) {
+      const body = await response.json().catch(() => null);
       throw new ApiError(
         `API 요청 실패 (${response.status})`,
-        response.status
+        response.status,
+        typeof body?.detail === 'string' ? body.detail : undefined
       );
     }
 
-    if (response.status === 204) {
+    if (skipBody || response.status === 204) {
       return undefined as T;
     }
 

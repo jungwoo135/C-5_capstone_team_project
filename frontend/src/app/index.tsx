@@ -1,342 +1,122 @@
-
-import React, { useEffect, useState } from 'react';
-import {
-  ActivityIndicator,
-  Pressable,
-  View,
-  Text,
-  ScrollView,
-  StyleSheet,
-  StatusBar,
-} from 'react-native';
-
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { Image, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Link } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { Link, router } from 'expo-router';
-
-import ProductCard from '../components/ProductCard';
-import CategoryCard from '../components/CategoryCard';
-import BottomNavigation from '../components/BottomNavigation';
-import HomeMenu from '../components/home-menu';
-
 import { COLORS } from '../constants/theme';
-import { getItems, type Item } from '../services/item-service';
 
-export default function HomeScreen() {
-  const [menuOpen, setMenuOpen] = useState(false);
-  const [result, setResult] = useState<Item[] | 'error'>();
-  const [attempt, setAttempt] = useState(0);
+const palette = {
+  background: '#FAF7F2',
+  surface: '#F0EAE1',
+  border: '#E6DFD8',
+  accent: '#71445F',
+  naver: '#03C75A',
+};
 
-  useEffect(() => {
-    let active = true;
-    getItems().then(
-      (items) => {
-        if (active) setResult(items);
-      },
-      () => {
-        if (active) setResult('error');
-      }
-    );
-    return () => {
-      active = false;
-    };
-  }, [attempt]);
-
-  const retry = () => {
-    setResult(undefined);
-    setAttempt((value) => value + 1);
-  };
+export default function LoginScreen() {
+  const { height, fontScale } = useWindowDimensions();
+  const { top, bottom } = useSafeAreaInsets();
+  const availableHeight = height - top - bottom;
+  const comfortable = availableHeight >= 680 && fontScale <= 1.15;
+  const heroHeight = Math.max(56, Math.min(132, availableHeight - (comfortable ? 570 : 540)));
 
   return (
-    <SafeAreaView
-      style={styles.screen}
-      edges={['top', 'bottom']}
-    >
-      <StatusBar
-        barStyle="dark-content"
-      />
+    <SafeAreaView style={styles.screen} edges={['top', 'bottom']}>
+      <StatusBar style="dark" />
+      <ScrollView contentContainerStyle={[styles.content, comfortable && styles.roomierContent]}
+        showsVerticalScrollIndicator={false}>
+        <Text style={styles.brand}>신중</Text>
+        <Text accessibilityRole="header" style={[styles.title, comfortable && styles.roomierTitle]}>
+          {'가까운 이웃과,\n새 쓰임을 시작해요.'}
+        </Text>
+        <Text style={styles.intro}>
+          {'내게는 안 쓰는 물건이 이웃에게는 반가운 발견.\n신중에서 오래 쓰는 즐거움을 나눠요.'}
+        </Text>
+        <Image source={require('../../assets/login-hero.jpg')}
+          style={[styles.hero, comfortable && styles.roomierSection, { height: heroHeight }]}
+          accessibilityLabel="책과 머그잔이 놓인 나무 의자" />
 
-      {/* 1. 고정 헤더 */}
-      <View style={styles.header}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="메뉴 열기"
-          accessibilityState={{ expanded: menuOpen }}
-          hitSlop={10}
-          onPress={() => setMenuOpen(true)}
-        >
-          <Ionicons name="menu" size={25} color={COLORS.text} />
-        </Pressable>
-        <Text style={styles.logo}>신중</Text>
-      </View>
-
-      {/* 2. 스크롤 영역 */}
-      <ScrollView
-        style={styles.scrollView}
-        contentContainerStyle={styles.content}
-        showsVerticalScrollIndicator={false}
-      >
-        {/* 메인 소개 */}
-        <View style={styles.intro}>
-          <Text style={styles.brandDescription}>
-            금광동 · 우리 동네 마켓
-          </Text>
-
-          <Text style={styles.headline}>
-            가까이에서, 새 쓰임을.
-          </Text>
-        </View>
-
-        {/* 검색창 */}
-        <View style={styles.searchBar}>
-          <Link href="/search" asChild>
-            <Pressable style={styles.searchTextButton} accessibilityLabel="물건 검색">
-              <Ionicons name="search-outline" size={23} color="#494550" />
-              <Text style={styles.searchPlaceholder}>어떤 물건을 찾으세요?</Text>
-            </Pressable>
-          </Link>
-          <Link href="/image-search" asChild>
-            <Pressable hitSlop={8} accessibilityLabel="사진으로 찾기">
-              <Ionicons name="image" size={22} color="#494550" />
+        <Text style={[styles.loginPrompt, comfortable && styles.roomierSection]}>편한 방법으로 로그인하세요</Text>
+        <View style={[styles.loginButtons, comfortable && styles.roomierButtons]}>
+          <Pressable disabled accessibilityRole="button" style={[styles.loginButton, styles.apple]}>
+            <View style={styles.buttonIcon}><Ionicons name="logo-apple" size={26} color={COLORS.white} /></View>
+            <Text style={[styles.buttonLabel, styles.appleLabel]}>Apple로 로그인</Text>
+          </Pressable>
+          <Pressable disabled accessibilityRole="button" style={[styles.loginButton, styles.outline]}>
+            <View style={styles.buttonIcon}>
+              <Image source={require('../../assets/login-google.png')} style={styles.googleIcon} />
+            </View>
+            <Text style={styles.buttonLabel}>Google로 로그인</Text>
+          </Pressable>
+          <Pressable disabled accessibilityRole="button" style={[styles.loginButton, styles.naver]}>
+            <View style={styles.buttonIcon}><Text style={styles.naverIcon}>N</Text></View>
+            <Text style={styles.buttonLabel}>네이버로 로그인</Text>
+          </Pressable>
+          <Link href="/email-login" asChild>
+            <Pressable accessibilityRole="button" style={StyleSheet.flatten([styles.loginButton, styles.email])}>
+              <View style={styles.buttonIcon}><Ionicons name="mail-outline" size={24} color={palette.accent} /></View>
+              <Text style={[styles.buttonLabel, styles.accentLabel]}>이메일로 로그인</Text>
             </Pressable>
           </Link>
         </View>
 
-        {/* AI 추천 카테고리 */}
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>
-            AI가 추천한 물품
-          </Text>
-
-          <View style={styles.categoryRow}>
-            <CategoryCard
-              title="전자제품"
-              icon="headphones"
-            />
-            <CategoryCard
-              title="사무용품"
-              icon="desk-lamp"
-            />
-            <CategoryCard
-              title="여가용품"
-              icon="bicycle"
-            />
-          </View>
+        <Text style={[styles.signupPrompt, comfortable && styles.roomierSignup]}>아직 회원이 아니신가요?</Text>
+        <View style={[styles.joinRow, styles.outline]}>
+          <Link href="/signup" asChild>
+            <Pressable accessibilityRole="button" style={styles.joinButton}>
+              <Text style={[styles.buttonLabel, styles.accentLabel]}>회원가입 하기</Text>
+            </Pressable>
+          </Link>
+          <View style={styles.divider} />
+          <Link href="/home" replace asChild>
+            <Pressable accessibilityRole="button" style={styles.joinButton}>
+              <Text style={[styles.buttonLabel, styles.accentLabel]}>게스트(둘러보기)</Text>
+            </Pressable>
+          </Link>
         </View>
-
-        {/* 최근 등록된 물건 */}
-        <View style={styles.productSection}>
-          <View style={styles.sectionHeader}>
-            <Text style={styles.sectionTitle}>
-              최근 등록된 물건
-            </Text>
-
-            <Link href="/recent-items" asChild>
-              <Pressable hitSlop={8}>
-                <Text style={styles.seeAll}>전체 보기 →</Text>
-              </Pressable>
-            </Link>
-          </View>
-
-          {result === undefined ? (
-            <ActivityIndicator
-              style={styles.listState}
-              color={COLORS.primary}
-              accessibilityLabel="상품 목록 불러오는 중"
-            />
-          ) : result === 'error' ? (
-            <View style={styles.listState}>
-              <Text style={styles.stateText}>상품 목록을 불러오지 못했습니다.</Text>
-              <Pressable accessibilityRole="button" onPress={retry}>
-                <Text style={styles.retry}>다시 시도</Text>
-              </Pressable>
-            </View>
-          ) : result.length === 0 ? (
-            <Text style={[styles.listState, styles.stateText]}>등록된 상품이 없습니다.</Text>
-          ) : (
-            <View style={styles.productRow}>
-              {result.map((product) => (
-                <ProductCard key={product.itemId} product={product} />
-              ))}
-            </View>
-          )}
+        <View style={[styles.footer, comfortable && styles.roomierSection]}>
+          <Text style={styles.footerText}>로그인 시 신중의 아래 약관에 동의하게 됩니다.</Text>
+          <Text style={styles.footerText}>
+            <Text style={styles.underlined}>이용약관</Text>
+            {'  ·  '}
+            <Text style={styles.underlined}>개인정보 처리방침</Text>
+          </Text>
         </View>
       </ScrollView>
-
-      {/* 3. 고정 물건 등록 버튼 */}
-      <Pressable
-        accessibilityRole="button"
-        style={styles.registerButton}
-        onPress={() => router.push('/register')}
-      >
-        <Ionicons name="add-circle-outline" size={20} color={COLORS.white} />
-        <Text style={styles.registerButtonText}>물건 등록</Text>
-      </Pressable>
-
-      {/* 4. 고정 하단 내비게이션 */}
-      <BottomNavigation />
-      {menuOpen && (
-        <HomeMenu
-          onClose={() => setMenuOpen(false)}
-          onPhotoSearch={() => {
-            setMenuOpen(false);
-            router.push('/image-search');
-          }}
-        />
-      )}
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: {
-    flex: 1,
-    backgroundColor: COLORS.background,
-  },
-
-  // 고정 헤더
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 16,
-    paddingHorizontal: 24,
-    height: 72,
-    backgroundColor: COLORS.background,
-  },
-  logo: {
-    fontSize: 28,
-    fontWeight: '800',
-    color: COLORS.text,
-  },
-
-  // 스크롤 영역
-  scrollView: {
-    flex: 1,
-  },
-  content: {
-    paddingHorizontal: 24,
-    paddingTop: 24,
-    paddingBottom: 110,
-  },
-
-  // 메인 소개
-  intro: {
-    marginBottom: 22,
-  },
-  brandDescription: {
-    fontSize: 12,
-    color: COLORS.primary,
-    fontWeight: '700',
-    marginBottom: 8,
-  },
-  headline: {
-    fontSize: 25,
-    fontWeight: '800',
-    color: COLORS.text,
-    letterSpacing: -0.8,
-  },
-
-  // 검색창
-  searchBar: {
-    height: 56,
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: COLORS.surface,
-    borderRadius: 16,
-    paddingHorizontal: 17,
-    gap: 16,
-  },
-  searchPlaceholder: {
-    flex: 1,
-    fontSize: 14,
-    color: COLORS.muted,
-  },
-  searchTextButton: {
-    flex: 1,
-    alignSelf: 'stretch',
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 16,
-  },
-
-  // AI 추천 카테고리
-  section: {
-    marginTop: 30,
-  },
-  sectionTitle: {
-    fontSize: 20,
-    fontWeight: '800',
-    color: COLORS.text,
-  },
-  categoryRow: {
-    flexDirection: 'row',
-    gap: 10,
-    marginTop: 14,
-  },
-
-  // 최근 등록된 물건
-  productSection: {
-    marginTop: 22,
-  },
-  sectionHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  seeAll: {
-    fontSize: 12,
-    color: COLORS.primary,
-  },
-  productRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'space-between',
-    rowGap: 16,
-    marginTop: 12,
-  },
-  listState: {
-    marginTop: 12,
-    alignItems: 'center',
-  },
-  stateText: {
-    color: COLORS.muted,
-    textAlign: 'center',
-  },
-  retry: {
-    padding: 12,
-    color: COLORS.primary,
-    fontWeight: '700',
-  },
-
-  // 고정 물건 등록 버튼
-  registerButton: {
-    position: 'absolute',
-    bottom: 120,
-    left: 12,
-    zIndex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    backgroundColor: COLORS.primary,
-    borderRadius: 24,
-    paddingHorizontal: 17,
-    paddingVertical: 11,
-
-    // Android 그림자
-    elevation: 5,
-
-    // iOS 그림자
-    shadowColor: '#000000',
-    shadowOffset: {
-      width: 0,
-      height: 3,
-    },
-    shadowOpacity: 0.15,
-    shadowRadius: 5,
-  },
-  registerButtonText: {
-    color: COLORS.white,
-    fontSize: 15,
-    fontWeight: '700',
-  },
+  screen: { flex: 1, backgroundColor: palette.background },
+  content: { paddingHorizontal: 24, paddingTop: 12, paddingBottom: 10 },
+  brand: { color: palette.accent, fontSize: 28, fontWeight: '800', textAlign: 'center' },
+  title: { color: COLORS.text, fontSize: 28, lineHeight: 34, fontWeight: '800', marginTop: 8 },
+  intro: { color: COLORS.muted, fontSize: 14, lineHeight: 19, marginTop: 6 },
+  hero: { width: '100%', borderRadius: 16, marginTop: 10 },
+  loginPrompt: { color: COLORS.muted, fontSize: 13, fontWeight: '700', marginTop: 10, marginBottom: 6 },
+  loginButtons: { gap: 6 },
+  loginButton: { minHeight: 46, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+  buttonIcon: { position: 'absolute', left: 18, alignItems: 'center', justifyContent: 'center', width: 28 },
+  buttonLabel: { color: COLORS.text, fontSize: 15, fontWeight: '800', textAlign: 'center' },
+  apple: { backgroundColor: '#000000' },
+  appleLabel: { color: COLORS.white },
+  outline: { backgroundColor: COLORS.white, borderWidth: 1, borderColor: palette.border },
+  googleIcon: { width: 24, height: 24 },
+  naver: { backgroundColor: palette.naver },
+  naverIcon: { color: COLORS.white, fontSize: 30, lineHeight: 34, fontWeight: '900' },
+  email: { backgroundColor: palette.surface },
+  accentLabel: { color: palette.accent },
+  signupPrompt: { color: COLORS.muted, fontSize: 13, marginTop: 4, marginBottom: 4 },
+  joinRow: { minHeight: 46, borderRadius: 12, flexDirection: 'row', alignItems: 'center' },
+  joinButton: { flex: 1, alignSelf: 'stretch', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8 },
+  divider: { width: 1, height: 24, backgroundColor: palette.border },
+  footer: { marginTop: 10, gap: 2, alignItems: 'center' },
+  footerText: { color: COLORS.muted, fontSize: 11, textAlign: 'center' },
+  underlined: { textDecorationLine: 'underline' },
+  roomierContent: { paddingTop: 16 },
+  roomierTitle: { marginTop: 12 },
+  roomierSection: { marginTop: 14 },
+  roomierButtons: { gap: 8 },
+  roomierSignup: { marginTop: 8 },
 });

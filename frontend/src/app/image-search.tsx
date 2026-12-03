@@ -33,7 +33,7 @@ export default function ImageSearchScreen() {
         <Pressable accessibilityRole="button" accessibilityLabel="뒤로 가기" hitSlop={10}
           onPress={() => {
             if (router.canGoBack()) router.back();
-            else router.replace('/');
+            else router.replace('/home');
           }}>
           <Ionicons name="arrow-back" size={23} color={COLORS.text} />
         </Pressable>

@@ -28,7 +28,7 @@ function goBack() {
   if (router.canGoBack()) {
     router.back();
   } else {
-    router.replace('/');
+    router.replace('/home');
   }
 }
 
@@ -106,6 +106,9 @@ function ProductDetail({ itemId }: { itemId: string }) {
     product.condition,
     product.salesStatus === 'SOLD' ? '판매완료' : null,
   ].filter(Boolean);
+  const sellerId = String(product.sellerId ?? '');
+  const hasSellerProfile = /^[1-9][0-9]*$/.test(sellerId);
+  const sellerName = product.sellerNickname || '판매자';
 
   return (
     <SafeAreaView
@@ -170,21 +173,23 @@ function ProductDetail({ itemId }: { itemId: string }) {
         )}
 
         {/* 판매자 신뢰 카드 */}
-        {product.sellerNickname ? (
-          <View style={styles.sellerCard}>
+        {product.sellerNickname || hasSellerProfile ? (
+          <Pressable style={styles.sellerCard} disabled={!hasSellerProfile}
+            accessibilityRole="button" accessibilityLabel={`${sellerName} 프로필 보기`}
+            onPress={() => router.push({ pathname: '/seller/[id]', params: { id: sellerId } })}>
             <View style={styles.sellerInfoRow}>
               <View style={styles.avatar}>
-                <Text style={styles.avatarText}>{product.sellerNickname.slice(0, 1)}</Text>
+                <Text style={styles.avatarText}>{sellerName.slice(0, 1)}</Text>
               </View>
               <View style={styles.sellerText}>
-                <Text style={styles.sellerName}>{product.sellerNickname}</Text>
+                <Text style={styles.sellerName}>{sellerName}</Text>
                 {typeof product.sellerTrustScore === 'number' && (
                   <Text style={styles.sellerStats}>신뢰 점수 {product.sellerTrustScore}</Text>
                 )}
               </View>
-              <Ionicons name="chevron-forward" size={20} color={COLORS.primary} />
+              {hasSellerProfile && <Ionicons name="chevron-forward" size={20} color={COLORS.primary} />}
             </View>
-          </View>
+          </Pressable>
         ) : null}
 
         {/* 상품 설명 */}

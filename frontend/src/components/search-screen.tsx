@@ -23,6 +23,7 @@ import { filterRecentItems } from '../services/recent-items';
 import { getSearchHistory, rememberSearch, updateSearchHistory } from '../services/search-history';
 import ProductImage from './product-image';
 import SearchSortSheet from './search-sort-sheet';
+import { useRegistrationAccess } from '../hooks/use-registration-access';
 
 const palette = {
   background: '#FAF7F2',
@@ -41,6 +42,7 @@ function showPhotoSearch() {
 
 export default function SearchScreen({ query, recentItems = false }: { query?: string; recentItems?: boolean }) {
   const isResults = recentItems || query !== undefined;
+  const { openRegistration } = useRegistrationAccess(isResults);
   const showsItems = recentItems || Boolean(query);
   const [text, setText] = useState(query ?? '');
   const [history, setHistory] = useState<string[]>();
@@ -127,7 +129,7 @@ export default function SearchScreen({ query, recentItems = false }: { query?: s
         <Pressable accessibilityRole="button" accessibilityLabel="뒤로 가기" hitSlop={10}
           onPress={() => {
             if (router.canGoBack()) router.back();
-            else router.replace(isResults && !recentItems ? '/search' : '/');
+            else router.replace(isResults && !recentItems ? '/search' : '/home');
           }}>
           <Ionicons name="arrow-back" size={23} color={COLORS.text} />
         </Pressable>
@@ -194,7 +196,7 @@ export default function SearchScreen({ query, recentItems = false }: { query?: s
               </Text>
             }
           />
-          <Pressable style={styles.register} accessibilityRole="button" onPress={() => router.push('/register')}>
+          <Pressable style={styles.register} accessibilityRole="button" onPress={openRegistration}>
             <Ionicons name="add-circle-outline" size={20} color={COLORS.white} />
             <Text style={styles.registerText}>물건 등록</Text>
           </Pressable>

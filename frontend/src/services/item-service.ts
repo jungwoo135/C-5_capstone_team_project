@@ -11,6 +11,7 @@ export interface Item {
   location?: string | null;
   condition?: string | null;
   content?: string | null;
+  sellerId?: number | string | null;
   sellerNickname?: string | null;
   sellerTrustScore?: number | null;
   aiPhotoVerified?: boolean;
@@ -35,12 +36,20 @@ function isItem(value: unknown): value is Item {
   );
 }
 
-export async function getItems(): Promise<Item[]> {
-  const response = await apiRequest<{ items?: unknown }>('/api/items');
+async function readItemList(endpoint: string): Promise<Item[]> {
+  const response = await apiRequest<{ items?: unknown }>(endpoint);
   if (!Array.isArray(response?.items) || !response.items.every(isItem)) {
     throw new ApiError('상품 목록 응답을 읽을 수 없습니다.');
   }
   return response.items;
+}
+
+export function getItems() {
+  return readItemList('/api/items');
+}
+
+export function getSellerItems(sellerId: string) {
+  return readItemList(`/api/users/${encodeURIComponent(sellerId)}/items`);
 }
 
 export async function getItem(itemId: string): Promise<Item | null> {

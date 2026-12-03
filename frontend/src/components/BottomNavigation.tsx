@@ -1,27 +1,32 @@
 
 import React from 'react';
 import {
+  Pressable,
   View,
   Text,
   StyleSheet,
 } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
+import { router } from 'expo-router';
 
 import { COLORS } from '../constants/theme';
 
 interface TabItemProps {
   label: string;
-  icon: 'home-outline' | 'location-outline' | 'person-outline';
+  icon: 'home-outline' | 'chatbubble-outline' | 'location-outline' | 'person-outline';
   active?: boolean;
+  onPress?: () => void;
 }
 
 function TabItem({
   label,
   icon,
   active = false,
+  onPress,
 }: TabItemProps) {
   return (
-    <View style={styles.tab}>
+    <Pressable style={styles.tab} accessibilityRole="tab" accessibilityState={{ selected: active }}
+      disabled={!onPress} onPress={onPress}>
       <View
         style={[
           styles.iconContainer,
@@ -43,18 +48,32 @@ function TabItem({
       >
         {label}
       </Text>
-    </View>
+    </Pressable>
   );
 }
 
-export default function BottomNavigation() {
+export default function BottomNavigation({ onRegister, activeTab = 'home' }: {
+  onRegister: () => void;
+  activeTab?: 'home' | 'profile';
+}) {
   return (
     <View style={styles.container}>
       <TabItem
         label="홈"
         icon="home-outline"
-        active
+        active={activeTab === 'home'}
+        onPress={() => router.navigate('/home')}
       />
+      <TabItem
+        label="채팅"
+        icon="chatbubble-outline"
+      />
+      <View style={styles.registerSlot}>
+        <Pressable accessibilityRole="button" accessibilityLabel="물건 등록"
+          onPress={onRegister} style={styles.registerButton}>
+          <Ionicons name="add" size={28} color={COLORS.white} />
+        </Pressable>
+      </View>
       <TabItem
         label="내 주변"
         icon="location-outline"
@@ -62,6 +81,8 @@ export default function BottomNavigation() {
       <TabItem
         label="프로필"
         icon="person-outline"
+        active={activeTab === 'profile'}
+        onPress={() => router.navigate('/profile')}
       />
     </View>
   );
@@ -80,6 +101,19 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: 'center',
     gap: 3,
+  },
+  registerSlot: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  registerButton: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: COLORS.primary,
   },
   iconContainer: {
     width: 56,
