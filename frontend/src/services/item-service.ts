@@ -1,4 +1,6 @@
-import { ApiError, apiRequest } from './api';
+import { ApiError, apiRequest, requireSecureApi } from './api';
+
+export const MY_ITEMS_LIMIT = 100;
 
 export interface Item {
   itemId: number | string;
@@ -7,6 +9,7 @@ export interface Item {
   itemImage?: string | null;
   salesStatus?: string;
   createdAt?: string | null;
+  categoryId?: number;
   categoryName?: string | null;
   location?: string | null;
   condition?: string | null;
@@ -17,7 +20,7 @@ export interface Item {
   aiPhotoVerified?: boolean;
 }
 
-function isItem(value: unknown): value is Item {
+export function isItem(value: unknown): value is Item {
   if (!value || typeof value !== 'object') return false;
   const item = value as Partial<Item>;
   return (
@@ -36,8 +39,8 @@ function isItem(value: unknown): value is Item {
   );
 }
 
-async function readItemList(endpoint: string): Promise<Item[]> {
-  const response = await apiRequest<{ items?: unknown }>(endpoint);
+async function readItemList(endpoint: string, options?: RequestInit): Promise<Item[]> {
+  const response = await apiRequest<{ items?: unknown }>(endpoint, options);
   if (!Array.isArray(response?.items) || !response.items.every(isItem)) {
     throw new ApiError('상품 목록 응답을 읽을 수 없습니다.');
   }
@@ -50,6 +53,11 @@ export function getItems() {
 
 export function getSellerItems(sellerId: string) {
   return readItemList(`/api/users/${encodeURIComponent(sellerId)}/items`);
+}
+
+export async function getMyItems() {
+  requireSecureApi();
+  return readItemList(`/api/users/me/items?limit=${MY_ITEMS_LIMIT}`, { credentials: 'include' });
 }
 
 export async function getItem(itemId: string): Promise<Item | null> {

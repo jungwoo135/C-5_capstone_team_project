@@ -4,7 +4,7 @@ const API_BASE_URL =
 
 export function requireSecureApi() {
   if (!API_BASE_URL?.startsWith('https://')) {
-    throw new ApiError('회원가입과 로그인에 사용할 HTTPS 서버 주소를 설정해 주세요.');
+    throw new ApiError('로그인이 필요한 기능을 사용하려면 HTTPS 서버 주소를 설정해 주세요.');
   }
 }
 
@@ -19,9 +19,20 @@ export class ApiError extends Error {
   }
 }
 
+export function resolveUploadedImageUri(uri?: string | null) {
+  const value = uri?.trim();
+  if (!value?.startsWith('/api/files/')) return value;
+  if (!API_BASE_URL) return undefined;
+  try {
+    return new URL(value, API_BASE_URL).href;
+  } catch {
+    return undefined;
+  }
+}
+
 export async function apiRequest<T>(
   endpoint: string,
-  { skipBody = false, ...options }: RequestInit & { skipBody?: boolean } = {}
+  { skipBody = false, timeoutMs = 10000, ...options }: RequestInit & { skipBody?: boolean; timeoutMs?: number } = {}
 ): Promise<T> {
   if (!API_BASE_URL) {
     throw new ApiError(
@@ -32,7 +43,7 @@ export async function apiRequest<T>(
   const controller = new AbortController();
   const timeout = setTimeout(() => {
     controller.abort();
-  }, 10000);
+  }, timeoutMs);
 
   try {
     const response = await fetch(
@@ -41,7 +52,7 @@ export async function apiRequest<T>(
         ...options,
         headers: {
           Accept: 'application/json',
-          ...(options.body
+          ...(options.body && !(options.body instanceof FormData)
             ? { 'Content-Type': 'application/json' }
             : {}),
           ...options.headers,

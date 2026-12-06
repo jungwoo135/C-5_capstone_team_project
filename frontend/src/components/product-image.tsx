@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Image, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { COLORS } from '../constants/theme';
+import { resolveUploadedImageUri } from '../services/api';
 
 export default function ProductImage({
   uri,
@@ -11,7 +12,7 @@ export default function ProductImage({
   style: StyleProp<ViewStyle>;
 }) {
   const [failedUri, setFailedUri] = useState<string>();
-  const imageUri = uri?.trim();
+  const imageUri = resolveUploadedImageUri(uri);
 
   return (
     <View style={[style, styles.frame]}>

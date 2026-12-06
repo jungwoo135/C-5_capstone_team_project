@@ -54,7 +54,7 @@ function TabItem({
 
 export default function BottomNavigation({ onRegister, activeTab = 'home' }: {
   onRegister: () => void;
-  activeTab?: 'home' | 'profile';
+  activeTab?: 'home' | 'chat' | 'profile';
 }) {
   return (
     <View style={styles.container}>
@@ -67,6 +67,8 @@ export default function BottomNavigation({ onRegister, activeTab = 'home' }: {
       <TabItem
         label="채팅"
         icon="chatbubble-outline"
+        active={activeTab === 'chat'}
+        onPress={() => router.navigate('/chat')}
       />
       <View style={styles.registerSlot}>
         <Pressable accessibilityRole="button" accessibilityLabel="물건 등록"
