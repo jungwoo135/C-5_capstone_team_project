@@ -10,12 +10,13 @@ import ProfileIdentity from '../components/profile-identity';
 import { COLORS } from '../constants/theme';
 import { useRegistrationAccess } from '../hooks/use-registration-access';
 import { authErrorMessage, logout } from '../services/auth-service';
+import { DEFAULT_PROFILE_BIO, getLocalAvatarUri, getLocalProfile, type LocalProfileEdits } from '../services/local-profile-service';
 import { getMyProfile, getMyWishlistCount } from '../services/profile-service';
 
 const trades = [
-  { label: '판매 내역', icon: 'cube-outline', count: 'sales' },
-  { label: '구매 내역', icon: 'bag-handle-outline', count: 'purchases' },
-  { label: '관심 물건', icon: 'heart-outline', count: 'wishlist' },
+  { label: '판매 내역', icon: 'cube-outline', count: 'sales', href: '/sales-history' },
+  { label: '구매 내역', icon: 'bag-handle-outline', count: 'purchases', href: undefined },
+  { label: '관심 물건', icon: 'heart-outline', count: 'wishlist', href: '/wishlist' },
 ] as const;
 
 interface ProfileDetails {
@@ -36,12 +37,16 @@ export default function ProfileScreen() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
   const [details, setDetails] = useState<ProfileDetails>();
+  const [localProfile, setLocalProfile] = useState<{ userId: number; edits: LocalProfileEdits }>();
   const [attempt, setAttempt] = useState(0);
   const userId = user?.userId;
 
   useFocusEffect(useCallback(() => {
     if (userId === undefined) return;
     let active = true;
+    void getLocalProfile(userId).then((edits) => {
+      if (active) setLocalProfile({ userId, edits });
+    }, () => undefined);
     void Promise.allSettled([getMyProfile(), getMyWishlistCount()]).then(([profile, wishlist]) => {
       if (!active) return;
       setDetails((previous) => ({
@@ -58,11 +63,13 @@ export default function ProfileScreen() {
 
   const currentDetails = user && details?.userId === user.userId ? details : undefined;
   const counts = {
-    sales: currentDetails?.profile?.salesCount,
+    sales: currentDetails?.profile?.itemCount,
     purchases: currentDetails?.profile?.purchaseCount,
     wishlist: currentDetails?.wishlistCount,
   };
-  const regionName = user ? currentDetails?.profile?.regionName ?? user.regionName : undefined;
+  const edits = user && localProfile?.userId === user.userId ? localProfile.edits : undefined;
+  const regionName = user ? edits?.neighborhood?.regionName ?? currentDetails?.profile?.regionName ?? user.regionName : undefined;
+  const bio = edits?.bio ?? DEFAULT_PROFILE_BIO;
 
   const signOut = async () => {
     if (loggingOut) return;
@@ -96,13 +103,15 @@ export default function ProfileScreen() {
           <View style={styles.accountCard}><Text style={styles.muted}>로그인 상태 확인 중…</Text></View>
         ) : user ? (
           <>
-            <ProfileIdentity nickname={user.nickname} subtitle={user.email} />
-            <Text style={styles.intro}>가까운 이웃과, 오래 쓰는 즐거움.</Text>
+            <ProfileIdentity nickname={edits?.nickname ?? user.nickname} subtitle={user.email}
+              imageUri={getLocalAvatarUri(user.userId, edits?.avatar)} />
+            {bio ? <Text style={styles.intro}>{bio}</Text> : null}
             <View style={styles.accountCard}>
               <Text style={styles.actionText}>인증 상태</Text>
             </View>
             <View style={styles.actions}>
-              <Pressable disabled accessibilityRole="button" style={styles.secondaryButton}>
+              <Pressable disabled={loggingOut} accessibilityRole="button" style={styles.secondaryButton}
+                onPress={() => router.push('/profile-edit')}>
                 <Text style={styles.actionText}>프로필 수정</Text>
               </Pressable>
               <Pressable disabled={loggingOut} accessibilityRole="button" style={styles.secondaryButton}
@@ -123,8 +132,10 @@ export default function ProfileScreen() {
 
         <Text accessibilityRole="header" style={styles.sectionTitle}>나의 거래</Text>
         <View style={styles.tradeCards}>
-          {trades.map(({ label, icon, count }) => (
-            <View key={label} style={styles.tradeCard}>
+          {trades.map(({ label, icon, count, href }) => (
+            <Pressable key={label} style={styles.tradeCard}
+              accessibilityRole="button" disabled={!user || !href}
+              onPress={href ? () => router.push(href) : undefined}>
               <View style={styles.tradeCardHeader}>
                 <Ionicons name={icon} size={24} color={COLORS.primary} />
                 {counts[count] !== undefined && (
@@ -132,7 +143,7 @@ export default function ProfileScreen() {
                 )}
               </View>
               <Text style={styles.tradeLabel}>{label}</Text>
-            </View>
+            </Pressable>
           ))}
         </View>
         {currentDetails?.failed && currentDetails.attempt === attempt && (

@@ -1,6 +1,6 @@
-import { useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
@@ -8,6 +8,8 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { useListingPhotos } from '../components/listing-photos';
 import ProductImage from '../components/product-image';
 import { COLORS } from '../constants/theme';
+import { authErrorMessage } from '../services/auth-service';
+import { classifyListingImage, uploadListingImage } from '../services/listing-service';
 
 const palette = {
   background: '#FAF7F2',
@@ -19,19 +21,35 @@ const palette = {
 
 const photoKey = (photo: ImagePicker.ImagePickerAsset) => photo.assetId ?? photo.uri;
 
+function goBackToListing() {
+  if (router.canGoBack()) router.back();
+  else router.replace('/register');
+}
+
 export default function RegisterPhotosScreen() {
-  const { photos, setPhotos } = useListingPhotos();
+  const { photos, setPhotos, analysis, setAnalysis } = useListingPhotos();
   const [picking, setPicking] = useState(false);
+  const [processing, setProcessing] = useState<'uploading' | 'classifying'>();
+  const focused = useRef(false);
+  const finishing = useRef(false);
+  const busy = picking || Boolean(processing);
+
+  useFocusEffect(useCallback(() => {
+    focused.current = true;
+    return () => { focused.current = false; };
+  }, []));
 
   const addPhotos = async () => {
-    if (picking) return;
+    if (busy) return;
     setPicking(true);
     try {
       const result = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ['images'],
         allowsMultipleSelection: true,
+        quality: 0.8,
+        preferredAssetRepresentationMode: ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Compatible,
       });
-      if (result.canceled) return;
+      if (result.canceled || !focused.current) return;
       setPhotos((current) => {
         const keys = new Set(current.map(photoKey));
         const additions = result.assets.filter((asset) => {
@@ -46,6 +64,34 @@ export default function RegisterPhotosScreen() {
       Alert.alert('사진 추가', '사진을 불러오지 못했어요. 다시 시도해 주세요.');
     } finally {
       setPicking(false);
+    }
+  };
+
+  const finishPhotos = async () => {
+    const photo = photos[0];
+    if (!photo || busy || finishing.current) return;
+    finishing.current = true;
+    const cached = analysis?.photoUri === photo.uri ? analysis : undefined;
+    try {
+      if (cached?.recommendation) {
+        goBackToListing();
+        return;
+      }
+      setProcessing(cached ? 'classifying' : 'uploading');
+      const uploaded = cached?.uploaded ?? await uploadListingImage(photo);
+      if (!focused.current) return;
+
+      setAnalysis({ photoUri: photo.uri, uploaded });
+      setProcessing('classifying');
+      const recommendation = await classifyListingImage(uploaded.fileName).catch(() => null);
+      if (!focused.current) return;
+      setAnalysis({ photoUri: photo.uri, uploaded, recommendation });
+      goBackToListing();
+    } catch (error) {
+      if (focused.current) Alert.alert('사진 업로드', authErrorMessage(error));
+    } finally {
+      finishing.current = false;
+      if (focused.current) setProcessing(undefined);
     }
   };
 
@@ -67,10 +113,7 @@ export default function RegisterPhotosScreen() {
       <StatusBar style="dark" />
       <View style={styles.header}>
         <Pressable accessibilityRole="button" accessibilityLabel="뒤로 가기" hitSlop={10}
-          onPress={() => {
-            if (router.canGoBack()) router.back();
-            else router.replace('/register');
-          }}>
+          disabled={Boolean(processing)} onPress={goBackToListing}>
           <Ionicons name="arrow-back" size={23} color={COLORS.text} />
         </Pressable>
         <Text accessibilityRole="header" style={styles.heading}>사진 관리</Text>
@@ -86,7 +129,7 @@ export default function RegisterPhotosScreen() {
               return (
                 <View key={key} style={styles.photo}>
                   <Pressable accessibilityRole="button" accessibilityLabel={`사진 ${index + 1}, 대표 사진으로 지정`}
-                    accessibilityState={{ selected: index === 0 }} onPress={() => movePhoto(key, 0)}>
+                    accessibilityState={{ selected: index === 0 }} disabled={busy} onPress={() => movePhoto(key, 0)}>
                     <ProductImage uri={photo.uri} style={styles.preview} />
                   </Pressable>
                   <View style={styles.photoActions}>
@@ -96,18 +139,18 @@ export default function RegisterPhotosScreen() {
                     <View style={styles.photoButtons}>
                       {index > 0 && (
                         <Pressable accessibilityRole="button" accessibilityLabel={`사진 ${index + 1} 앞으로 이동`}
-                          style={styles.iconButton} onPress={() => movePhoto(key, index - 1)}>
+                          disabled={busy} style={styles.iconButton} onPress={() => movePhoto(key, index - 1)}>
                           <Ionicons name="chevron-up" size={20} color={palette.accent} />
                         </Pressable>
                       )}
                       {index < photos.length - 1 && (
                         <Pressable accessibilityRole="button" accessibilityLabel={`사진 ${index + 1} 뒤로 이동`}
-                          style={styles.iconButton} onPress={() => movePhoto(key, index + 1)}>
+                          disabled={busy} style={styles.iconButton} onPress={() => movePhoto(key, index + 1)}>
                           <Ionicons name="chevron-down" size={20} color={palette.accent} />
                         </Pressable>
                       )}
                       <Pressable accessibilityRole="button" accessibilityLabel={`사진 ${index + 1} 삭제`}
-                        style={styles.iconButton} onPress={() => setPhotos((current) =>
+                        disabled={busy} style={styles.iconButton} onPress={() => setPhotos((current) =>
                           current.filter((entry) => photoKey(entry) !== key))}>
                         <Ionicons name="trash-outline" size={23} color={palette.accent} />
                       </Pressable>
@@ -119,7 +162,7 @@ export default function RegisterPhotosScreen() {
           </>
         )}
 
-        <Pressable accessibilityRole="button" disabled={picking} style={styles.addPhoto} onPress={addPhotos}>
+        <Pressable accessibilityRole="button" disabled={busy} style={styles.addPhoto} onPress={addPhotos}>
           <Ionicons name="camera-outline" size={24} color={palette.accent} />
           <Text style={styles.addLabel}>{picking ? '사진 선택 중…' : '사진 추가'}</Text>
         </Pressable>
@@ -133,9 +176,12 @@ export default function RegisterPhotosScreen() {
       </ScrollView>
 
       <View style={styles.footer}>
-        <Pressable accessibilityRole="button" disabled={!hasPhotos}
+        <Pressable accessibilityRole="button" disabled={!hasPhotos || busy} onPress={finishPhotos}
           style={[styles.complete, !hasPhotos && styles.completeDisabled]}>
-          <Text style={[styles.completeLabel, !hasPhotos && styles.completeLabelDisabled]}>사진 선택 완료</Text>
+          <Text style={[styles.completeLabel, !hasPhotos && styles.completeLabelDisabled]}>
+            {processing === 'uploading' ? '사진 업로드 중…' :
+              processing === 'classifying' ? 'AI 카테고리 확인 중…' : '사진 선택 완료'}
+          </Text>
         </Pressable>
       </View>
     </SafeAreaView>

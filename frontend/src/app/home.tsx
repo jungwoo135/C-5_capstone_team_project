@@ -12,7 +12,7 @@ import {
 
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { Link, router } from 'expo-router';
+import { Link, router, useIsFocused } from 'expo-router';
 
 import ProductCard from '../components/ProductCard';
 import CategoryCard from '../components/CategoryCard';
@@ -28,21 +28,23 @@ export default function HomeScreen() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [result, setResult] = useState<Item[] | 'error'>();
   const [attempt, setAttempt] = useState(0);
+  const isFocused = useIsFocused();
 
   useEffect(() => {
+    if (!isFocused) return;
     let active = true;
     getItems().then(
       (items) => {
         if (active) setResult(items);
       },
       () => {
-        if (active) setResult('error');
+        if (active) setResult((previous) => previous ?? 'error');
       }
     );
     return () => {
       active = false;
     };
-  }, [attempt]);
+  }, [attempt, isFocused]);
 
   const retry = () => {
     setResult(undefined);

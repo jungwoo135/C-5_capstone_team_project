@@ -12,20 +12,13 @@ import {
   getCurrentUser,
   isLegalDongCode,
   signupWithEmail,
-  type SignupRegion,
 } from '../services/auth-service';
-
-const previewNeighborhood: SignupRegion = {
-  regionCode: process.env.EXPO_PUBLIC_SIGNUP_REGION_CODE?.trim() || '4113310300',
-  regionName: '금광동',
-};
 
 export default function SignupScreen() {
   const [nickname, setNickname] = useState('');
-  const [neighborhood, setNeighborhood] = useState<SignupRegion | null>(null);
   const [requiredAccepted, setRequiredAccepted] = useState(false);
   const [updatesAccepted, setUpdatesAccepted] = useState(false);
-  const { credentials, setCredentials } = useSignupDraft();
+  const { credentials, setCredentials, neighborhood, setNeighborhood } = useSignupDraft();
   const [submitting, setSubmitting] = useState(false);
   const nicknameLength = [...nickname].length;
   const validNickname = nicknameLength >= 2 && nicknameLength <= 20 && !/\s/.test(nickname);
@@ -33,7 +26,10 @@ export default function SignupScreen() {
   const canStart = !!credentials && validNickname && validNeighborhood &&
     requiredAccepted && !submitting;
 
-  useEffect(() => () => setCredentials(null), [setCredentials]);
+  useEffect(() => () => {
+    setCredentials(null);
+    setNeighborhood(null);
+  }, [setCredentials, setNeighborhood]);
 
   const submit = async () => {
     if (!credentials || !neighborhood || !canStart) return;
@@ -111,11 +107,15 @@ export default function SignupScreen() {
         <View style={styles.field}>
           <Text style={styles.label}>내 동네</Text>
           <View style={[styles.fieldFrame, styles.neighborhood]}>
-            <Text style={styles.neighborhoodValue} accessibilityLabel={`내 동네 ${neighborhood?.regionName || '미선택'}`}>
+            <Text style={[styles.neighborhoodValue, styles.selectedNeighborhood]}
+              accessibilityLabel={`내 동네 ${neighborhood?.regionName || '미선택'}`}>
               {neighborhood?.regionName}
             </Text>
-            <Pressable accessibilityRole="button" style={styles.chooseNeighborhood}
-              onPress={() => setNeighborhood(previewNeighborhood)}>
+            <Pressable accessibilityRole="button" style={styles.chooseNeighborhood} disabled={submitting}
+              onPress={() => {
+                Keyboard.dismiss();
+                router.push('/neighborhood-select');
+              }}>
               <Text style={styles.neighborhoodValue}>동네 선택</Text>
               <Ionicons name="chevron-forward" size={12} color={COLORS.text} />
             </Pressable>
@@ -188,6 +188,7 @@ const styles = StyleSheet.create({
   nickname: { color: COLORS.text, fontSize: 14 },
   neighborhood: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   neighborhoodValue: { color: COLORS.text, fontSize: 14, minWidth: 0 },
+  selectedNeighborhood: { flex: 1, paddingVertical: 7 },
   chooseNeighborhood: { minHeight: 42, flexDirection: 'row', alignItems: 'center', gap: 3, marginLeft: 'auto' },
   hintSpace: { height: 14 },
   consents: { marginTop: 12, gap: 4 },

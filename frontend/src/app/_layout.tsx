@@ -11,6 +11,7 @@ export default function RootLayout() {
         <ListingPhotosProvider>
           <Stack screenOptions={{ headerShown: false }}>
             <Stack.Screen name="home" options={{ animation: 'none' }} />
+            <Stack.Screen name="chat" options={{ animation: 'none' }} />
             <Stack.Screen name="profile" options={{ animation: 'none' }} />
           </Stack>
         </ListingPhotosProvider>

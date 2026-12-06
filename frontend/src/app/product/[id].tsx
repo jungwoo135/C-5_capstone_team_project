@@ -1,7 +1,8 @@
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  Alert,
   View,
   Text,
   ScrollView,
@@ -11,11 +12,15 @@ import {
 import { StatusBar } from 'expo-status-bar';
 
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { router, useLocalSearchParams } from 'expo-router';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { COLORS } from '../../constants/theme';
 import ProductImage from '../../components/product-image';
+import { useWishlist } from '../../hooks/use-wishlist';
+import { ApiError } from '../../services/api';
+import { authErrorMessage } from '../../services/auth-service';
+import { openChat } from '../../services/chat-service';
 import { getItem, type Item } from '../../services/item-service';
 
 export default function ProductDetailScreen() {
@@ -35,6 +40,14 @@ function goBack() {
 function ProductDetail({ itemId }: { itemId: string }) {
   const [result, setResult] = useState<Item | null | 'error'>();
   const [attempt, setAttempt] = useState(0);
+  const [openingChat, setOpeningChat] = useState(false);
+  const chatPending = useRef(false);
+  const focused = useRef(false);
+
+  useFocusEffect(React.useCallback(() => {
+    focused.current = true;
+    return () => { focused.current = false; };
+  }, []));
 
   useEffect(() => {
     if (!itemId) return;
@@ -59,6 +72,7 @@ function ProductDetail({ itemId }: { itemId: string }) {
   };
 
   const product = result === 'error' ? null : result;
+  const wishlist = useWishlist(Boolean(product));
   if (!product) {
     return (
       <SafeAreaView style={styles.screen}>
@@ -109,6 +123,37 @@ function ProductDetail({ itemId }: { itemId: string }) {
   const sellerId = String(product.sellerId ?? '');
   const hasSellerProfile = /^[1-9][0-9]*$/.test(sellerId);
   const sellerName = product.sellerNickname || '판매자';
+  const wished = Boolean(wishlist.items?.some((item) => String(item.itemId) === itemId));
+  const wishBusy = wishlist.loading || wishlist.changingId !== undefined;
+  const toggleWish = () => {
+    if (wishlist.error === 'guest') {
+      Alert.alert('로그인 후 이용 가능합니다');
+    } else if (wishlist.error) {
+      wishlist.refresh();
+    } else {
+      void wishlist.toggle(product.itemId).catch((error) => Alert.alert('관심 물건', authErrorMessage(error)));
+    }
+  };
+  const startChat = async () => {
+    if (chatPending.current) return;
+    chatPending.current = true;
+    setOpeningChat(true);
+    try {
+      const room = await openChat(product.itemId);
+      if (focused.current) router.push({ pathname: '/chat/[roomId]', params: { roomId: String(room.roomId) } });
+    } catch (error) {
+      if (!focused.current) return;
+      if (error instanceof ApiError && error.status === 401) {
+        Alert.alert('로그인 후 이용 가능합니다', undefined, [
+          { text: '취소', style: 'cancel' },
+          { text: '로그인', onPress: () => router.push('/') },
+        ]);
+      } else Alert.alert('채팅', authErrorMessage(error));
+    } finally {
+      chatPending.current = false;
+      setOpeningChat(false);
+    }
+  };
 
   return (
     <SafeAreaView
@@ -205,19 +250,21 @@ function ProductDetail({ itemId }: { itemId: string }) {
 
       {/* 하단 고정 버튼 영역 */}
       <View style={styles.bottomBar}>
-        <View style={styles.favoriteButton}>
-          <Ionicons
-            name="heart-outline"
-            size={25}
-            color={COLORS.primary}
-          />
-        </View>
+        <Pressable style={styles.favoriteButton} accessibilityRole="button" disabled={wishBusy}
+          accessibilityState={{ selected: wished, busy: wishBusy }}
+          accessibilityLabel={wishlist.error === 'network' ? '관심 물건 다시 확인' : wished ? '관심 물건에서 제거' : '관심 물건에 추가'}
+          onPress={toggleWish}>
+          {wishBusy ? <ActivityIndicator color={COLORS.primary} /> : (
+            <Ionicons name={wished ? 'heart' : 'heart-outline'} size={25} color={COLORS.primary} />
+          )}
+        </Pressable>
 
-        <View style={styles.chatButton}>
+        <Pressable accessibilityRole="button" style={styles.chatButton} onPress={startChat}
+          disabled={openingChat} accessibilityState={{ busy: openingChat }}>
           <Text style={styles.chatButtonText}>
-            채팅으로 문의하기
+            {openingChat ? '채팅방 여는 중…' : '채팅으로 문의하기'}
           </Text>
-        </View>
+        </Pressable>
       </View>
     </SafeAreaView>
   );
