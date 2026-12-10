@@ -44,8 +44,12 @@ export function isValidFileName(name) {
 
 const MIME_BY_EXT = { jpg: "image/jpeg", png: "image/png", webp: "image/webp" };
 
-/** multipart 요청의 이미지 파일을 검사하고 디스크에 저장합니다. */
-export async function saveUploadedImage(file) {
+/**
+ * multipart 요청의 이미지 파일을 검사해서 메모리로 읽습니다. (디스크에는 저장하지 않음)
+ * 크기 제한과 매직 바이트 검사를 여기서 한 번에 하므로,
+ * 저장하는 업로드와 저장하지 않는 사진 검색이 같은 기준으로 걸러집니다.
+ */
+export async function readImageFile(file) {
   if (!file || typeof file.arrayBuffer !== "function") {
     throw new ApiError(400, "image 항목에 파일을 첨부해 주세요.");
   }
@@ -54,9 +58,20 @@ export async function saveUploadedImage(file) {
   }
   const buffer = Buffer.from(await file.arrayBuffer());
   if (buffer.length === 0) throw new ApiError(400, "빈 파일입니다.");
+  if (buffer.length > MAX_UPLOAD_BYTES) {
+    // file.size는 보낸 쪽이 적은 값이라 믿지 않고, 실제 읽은 길이로 한 번 더 확인합니다.
+    throw new ApiError(400, `사진은 ${MAX_UPLOAD_BYTES / 1024 / 1024}MB 이하여야 합니다.`);
+  }
 
   const type = detectImageType(buffer);
   if (!type) throw new ApiError(400, "jpg, png, webp 사진만 올릴 수 있습니다.");
+  return { buffer, ext: type.ext, mimeType: type.mimeType };
+}
+
+/** multipart 요청의 이미지 파일을 검사하고 디스크에 저장합니다. */
+export async function saveUploadedImage(file) {
+  const { buffer, ext, mimeType } = await readImageFile(file);
+  const type = { ext, mimeType };
 
   const fileName = `${randomUUID()}.${type.ext}`;
   const dir = uploadDir();

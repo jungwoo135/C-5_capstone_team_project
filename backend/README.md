@@ -44,13 +44,14 @@ DB 테이블 11개와 함께 회원가입·로그인, 물품 등록/조회, 찜,
 | 신고 (v3) | 유저·물품·메시지 신고 저장. 자기 자신·내 물품·내 메시지 신고 금지, 같은 대상 중복 신고 방지 |
 | 사진 업로드 (v4) | multipart로 받아 EC2 디스크에 저장(5MB, jpg/png/webp — 확장자가 아닌 **매직 바이트**로 검사), 무작위 파일명, `/api/files/{name}` 으로 서빙 |
 | AI 카테고리 추천 (v4) | 업로드한 사진을 AI 서버 `/classify`에 보내 카테고리를 **추천**(최종 선택은 사용자). DB 카테고리 목록을 함께 보내 AI가 지어낸 이름을 차단 |
+| 사진으로 물품 찾기 (v7) | 구매자가 찍은 사진을 저장 없이 AI `/classify`로 분류한 뒤, 그 카테고리의 **판매 중** 물품 목록까지 한 번에 돌려줌 (`recommended`·`candidates`·`items`). 차단한 판매자 물품 제외 |
 | 물품 인증 v2 (v4) | AI `/verify`에 사진+카테고리+시리얼을 보내 검사. 검사별 상세(`checks`: 사진-카테고리 일치, OCR, AI생성·도용 의심)는 **AI가 구현한 것만** 받아 `detail_json`에 저장 |
 
 모든 처리는 트랜잭션으로 묶여 있어 **전부 성공하거나 전부 취소**됩니다.
 
 ### 아직 없는 기능
 
-화면(UI) 전반 · 사진 업로드 · 서버 측 검색/정렬(현재 프론트에서 처리) · 푸시 알림(폴링으로 대체) · 도메인/HTTPS 적용 · 실제 AI 모델(팀원 개발 중, 규격: `docs/AI_SERVER_SPEC.md`) · 안전 장소 공공데이터 적재(CSV 확보 후)
+화면(UI) 전반 · 서버 측 키워드 검색/정렬(현재 프론트에서 처리) · 푸시 알림(폴링으로 대체) · 도메인/HTTPS 적용 · 실제 AI 모델(팀원 개발 중, 규격: `docs/AI_SERVER_SPEC.md`) · 안전 장소 공공데이터 적재(CSV 확보 후)
 
 ---
 
@@ -117,7 +118,7 @@ shinjung-next/
 │   ├── trade-service.js / trade-route.js      거래 완료
 │   ├── ai-service.js                AI 서버 호출 공통부 (기본주소+/classify·/verify, 8초 타임아웃)
 │   ├── upload-service.js / upload-route.js    사진 업로드·서빙 (EC2 디스크)
-│   ├── classify-service.js / classify-route.js  AI 카테고리 추천
+│   ├── classify-service.js / classify-route.js  AI 카테고리 추천 + 사진으로 물품 찾기(v7)
 │   ├── item-auth-service.js / item-auth-route.js  물품 인증 v2 (AI /verify, checks)
 │   ├── eval-service.js / eval-route.js        거래 평가·신뢰점수 계산·한 줄 후기
 │   ├── chat-service.js / chat-route.js        1:1 채팅(폴링)·읽음·채팅방 거래 완료
@@ -276,7 +277,8 @@ erDiagram
 | POST `/api/items/{itemId}/authenticate` | 물품 인증 `{authType, serialNumber?, fileName? 또는 authImage?}` — AI `/verify` 호출, 응답에 `checks` 포함 | 필요(판매자 본인) | 201 |
 | POST `/api/uploads` | 사진 올리기 (multipart, 항목명 `image`, 5MB, jpg/png/webp) → `{fileName, url}` | 필요 | 201 |
 | GET `/api/files/{fileName}` | 올린 사진 보기 | — | 200 |
-| POST `/api/items/classify` | 사진의 카테고리 AI 추천 `{fileName}` → `{recommended, candidates}` | 필요 | 200 |
+| POST `/api/items/classify` | 사진의 카테고리 AI 추천 `{fileName}` → `{recommended, candidates}` (판매자용) | 필요 | 200 |
+| POST `/api/items/search-by-photo` | 사진으로 같은 종류 물품 찾기 (multipart `image`, `?limit=`) → `{recommended, candidates, items}` (구매자용, 사진 저장 안 함) | 필요 | 200 |
 | POST `/api/wishlist` | 찜 토글 `{itemId}` → `{wished: true/false}` | 필요 | 200 |
 | GET `/api/wishlist` | 내 찜 목록 | 필요 | 200 |
 | POST `/api/blocks` | 유저 차단 `{targetUserId}` | 필요 | 201 |
@@ -479,6 +481,10 @@ mysql -h <RDS주소> -u admin -p --ssl-ca=$HOME/global-bundle.pem --ssl-verify-s
 가입 API가 `regionCode`를 **법정동코드 10자리 숫자**만 받고 `regionName`(표시용 이름)을 함께 요구합니다. 기존 계정의 짧은 코드는 그대로 두며 프로필에 그대로 보입니다 (`regionName`은 null).
 지역 이름을 함께 저장하는 이유: 행정구역 개편으로 코드가 바뀌어도(예: 강원 42→51, 전북 45→52) 가입 시점 이름을 계속 보여줄 수 있습니다.
 
+### v7(사진으로 물품 찾기)을 처음 반영할 때
+
+DB 변경 없음. 코드만 받아 다시 빌드하면 됩니다 (아래 '평소 코드 반영'). AI 서버가 돌고 있고 `.env.local`의 `AI_SERVER_URL`이 그 주소를 가리켜야 200이 나오며, 아니면 503입니다.
+
 ### 평소 코드 반영
 
 ```
@@ -527,7 +533,7 @@ cookies.txt
 | 한계 | 설명 |
 | --- | --- |
 | 최근 기록 1건만 | `users.sales_record_id`/`purchase_record_id`는 가장 최근 기록 하나만 가리킴. 전체 내역은 `item_sales`/`item_purchase` 조회 |
-| 이미지 업로드 없음 | `item_image`, `auth_image`는 이미 올라가 있는 이미지의 주소(문자열)만 저장 |
+| 이미지 저장 위치 | 사진은 EC2 디스크(`uploads/`)에 저장. S3 같은 외부 저장소는 쓰지 않음 (저장 함수 하나만 바꾸면 교체 가능) |
 | 임시 화면 | `src/app/page.js`는 연결 확인용 |
 | 채팅은 폴링 | 새 메시지가 최대 3초 늦게 보임. WebSocket은 별도 서버가 필요해 보류 |
 | GPS 위조 불가 방지 | 도착 확인은 앱이 보낸 좌표를 믿음. 거래 완료 자체는 여전히 판매자 확인으로만 됨 |

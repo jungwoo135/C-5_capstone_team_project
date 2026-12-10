@@ -44,3 +44,21 @@ export async function classifyImage(fileName) {
     body: JSON.stringify({ fileName }),
   });
 }
+
+/**
+ * 사진으로 같은 종류의 물품 찾기 (구매자용).
+ * file은 uploadImage와 같은 형식(React Native: { uri, name, type }, 웹: File).
+ * 업로드를 따로 할 필요 없이 이 함수 하나로 끝납니다. 사진은 서버에 저장되지 않습니다.
+ * 성공: { recommended: {categoryId, categoryName, confidence},
+ *         candidates: [{categoryId, categoryName, confidence}, ...],
+ *         items: [...물품 목록(GET /api/items 와 같은 모양)] }
+ *  - items는 recommended 카테고리의 판매 중 물품입니다.
+ *  - 화면에는 "'{recommended.categoryName}' 결과 N개" 와 함께 candidates를 칩으로 보여주고,
+ *    칩을 누르면 GET /api/items?categoryId=... 로 다시 조회하면 됩니다.
+ * 실패(502/503)하면 "AI 분류를 사용할 수 없어요. 카테고리를 직접 골라 주세요"로 안내하세요.
+ */
+export async function searchItemsByPhoto(file, limit = 50) {
+  const form = new FormData();
+  form.append("image", file);
+  return callApi(`/api/items/search-by-photo?limit=${limit}`, { method: "POST", body: form });
+}
