@@ -1,6 +1,8 @@
 import { ApiError, apiRequest, requireSecureApi } from './api';
+import { compareItems } from './item-sort';
 
 export const MY_ITEMS_LIMIT = 100;
+const PUBLIC_ITEMS_LIMIT = 50;
 
 export interface Item {
   itemId: number | string;
@@ -47,12 +49,30 @@ async function readItemList(endpoint: string, options?: RequestInit): Promise<It
   return response.items;
 }
 
+async function readPublicItemList(endpoint: string): Promise<Item[]> {
+  const lists = await Promise.all(['ON_SALE', 'RESERVED'].map((status) =>
+    readItemList(`${endpoint}?salesStatus=${status}&limit=${PUBLIC_ITEMS_LIMIT}`)
+  ));
+  const byId = new Map(lists.flat().map((item) => [String(item.itemId), item]));
+  return [...byId.values()]
+    .filter((item) => item.salesStatus !== 'SOLD')
+    .sort((a, b) => compareItems(a, b, 'newest'))
+    .slice(0, PUBLIC_ITEMS_LIMIT);
+}
+
 export function getItems() {
-  return readItemList('/api/items');
+  return readPublicItemList('/api/items');
+}
+
+export async function getAvailableItems(categoryId?: number) {
+  requireSecureApi();
+  const params = new URLSearchParams({ salesStatus: 'ON_SALE', limit: categoryId === undefined ? '100' : '50' });
+  if (categoryId !== undefined) params.set('categoryId', String(categoryId));
+  return readItemList(`/api/items?${params}`, { credentials: 'include' });
 }
 
 export function getSellerItems(sellerId: string) {
-  return readItemList(`/api/users/${encodeURIComponent(sellerId)}/items`);
+  return readPublicItemList(`/api/users/${encodeURIComponent(sellerId)}/items`);
 }
 
 export async function getMyItems() {

@@ -12,7 +12,7 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
-import { router, useFocusEffect } from 'expo-router';
+import { router, useFocusEffect, useIsFocused } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -21,7 +21,7 @@ import { getItems, type Item } from '../services/item-service';
 import { compareItems, ITEM_SORT_LABELS, type ItemSort } from '../services/item-sort';
 import { filterRecentItems } from '../services/recent-items';
 import { getSearchHistory, rememberSearch, updateSearchHistory } from '../services/search-history';
-import ProductImage from './product-image';
+import SearchResultRow from './search-result-row';
 import SearchSortSheet from './search-sort-sheet';
 import { useRegistrationAccess } from '../hooks/use-registration-access';
 
@@ -42,6 +42,7 @@ function showPhotoSearch() {
 
 export default function SearchScreen({ query, recentItems = false }: { query?: string; recentItems?: boolean }) {
   const isResults = recentItems || query !== undefined;
+  const isFocused = useIsFocused();
   const { openRegistration } = useRegistrationAccess(isResults);
   const showsItems = recentItems || Boolean(query);
   const [text, setText] = useState(query ?? '');
@@ -73,7 +74,7 @@ export default function SearchScreen({ query, recentItems = false }: { query?: s
   }, [isResults]));
 
   useEffect(() => {
-    if (!showsItems) return;
+    if (!isFocused || !showsItems) return;
     let active = true;
     getItems().then(
       (data) => {
@@ -84,7 +85,7 @@ export default function SearchScreen({ query, recentItems = false }: { query?: s
     return () => {
       active = false;
     };
-  }, [showsItems, recentItems, attempt]);
+  }, [isFocused, showsItems, recentItems, attempt]);
 
   const retry = () => {
     setItems(undefined);
@@ -180,7 +181,7 @@ export default function SearchScreen({ query, recentItems = false }: { query?: s
             data={matches}
             keyExtractor={(item) => String(item.itemId)}
             keyboardShouldPersistTaps="handled"
-            renderItem={({ item }) => <SearchResult item={item} />}
+            renderItem={({ item }) => <SearchResultRow item={item} />}
             ListEmptyComponent={
               !showsItems ? <Text style={styles.empty}>검색어를 입력해 주세요.</Text> :
               items === undefined ? <ActivityIndicator style={styles.empty} color={palette.accent} /> :
@@ -278,22 +279,6 @@ export default function SearchScreen({ query, recentItems = false }: { query?: s
   );
 }
 
-function SearchResult({ item }: { item: Item }) {
-  const metadata = [item.location, item.createdAt?.split('T')[0], item.salesStatus === 'SOLD' ? '판매완료' : null]
-    .filter(Boolean).join(' | ');
-  return (
-    <Pressable style={styles.result} accessibilityRole="button" accessibilityLabel={`${item.title} 상품 상세 보기`}
-      onPress={() => router.push({ pathname: '/product/[id]', params: { id: String(item.itemId) } })}>
-      <ProductImage uri={item.itemImage} style={styles.thumbnail} />
-      <View style={styles.resultCopy}>
-        <Text style={styles.term} numberOfLines={2}>{item.title}</Text>
-        {metadata ? <Text style={styles.meta} numberOfLines={1}>{metadata}</Text> : null}
-        <Text style={styles.price}>{item.price.toLocaleString('ko-KR')}원</Text>
-      </View>
-    </Pressable>
-  );
-}
-
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: palette.background },
   header: { height: 60, flexDirection: 'row', alignItems: 'center', gap: 16, paddingHorizontal: 18 },
@@ -352,13 +337,6 @@ const styles = StyleSheet.create({
   confirmSort: { backgroundColor: palette.accent },
   cancelSort: { backgroundColor: palette.field },
   results: { flex: 1, marginHorizontal: 24, paddingRight: 8 },
-  result: {
-    flexDirection: 'row', alignItems: 'center', minHeight: 94, gap: 14, paddingVertical: 5,
-    borderBottomWidth: 1, borderBottomColor: palette.divider,
-  },
-  thumbnail: { width: 100, height: 84, borderRadius: 10, backgroundColor: palette.field },
-  resultCopy: { flex: 1, gap: 4 },
-  price: { color: COLORS.text, fontSize: 18, fontWeight: '800' },
   register: {
     alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: 6,
     borderRadius: 20, backgroundColor: palette.accent, paddingHorizontal: 16, height: 40,

@@ -6,6 +6,7 @@ export const CHAT_BATCH_SIZE = 200;
 export interface ChatRoom {
   roomId: number;
   itemId: number;
+  myRole: 'SELLER' | 'BUYER';
 }
 
 export interface ChatRoomSummary extends ChatRoom {
@@ -26,6 +27,23 @@ export interface ChatMessage {
   createdAt: string;
 }
 
+export interface ChatPlace {
+  placeId: number;
+  placeType: 'POLICE' | 'CCTV';
+  placeName: string;
+  address: string | null;
+  distanceM: number;
+}
+
+export interface ChatPlaceRecommendations {
+  roomId: number;
+  ready: boolean;
+  mySubmitted: boolean;
+  partnerSubmitted: boolean;
+  radiusM: number;
+  places: ChatPlace[];
+}
+
 function isId(value: unknown): value is number {
   return typeof value === 'number' && Number.isSafeInteger(value) && value > 0;
 }
@@ -33,7 +51,7 @@ function isId(value: unknown): value is number {
 function isRoom(value: unknown): value is ChatRoom {
   if (!value || typeof value !== 'object') return false;
   const room = value as Partial<ChatRoom>;
-  return isId(room.roomId) && isId(room.itemId);
+  return isId(room.roomId) && isId(room.itemId) && (room.myRole === 'SELLER' || room.myRole === 'BUYER');
 }
 
 function isRoomSummary(value: unknown): value is ChatRoomSummary {
@@ -51,6 +69,14 @@ function isMessage(value: unknown): value is ChatMessage {
   const message = value as Partial<ChatMessage>;
   return isId(message.messageId) && typeof message.mine === 'boolean' &&
     typeof message.content === 'string' && typeof message.createdAt === 'string';
+}
+
+function isChatPlace(value: unknown): value is ChatPlace {
+  if (!value || typeof value !== 'object') return false;
+  const place = value as Partial<ChatPlace>;
+  return isId(place.placeId) && (place.placeType === 'POLICE' || place.placeType === 'CCTV') &&
+    typeof place.placeName === 'string' && (place.address === null || typeof place.address === 'string') &&
+    typeof place.distanceM === 'number' && Number.isFinite(place.distanceM) && place.distanceM >= 0;
 }
 
 function chatRequest<T>(endpoint = '', options?: RequestInit & { skipBody?: boolean }) {
@@ -95,6 +121,34 @@ export async function sendChatMessage(roomId: number, content: string): Promise<
 
 export function markChatRead(roomId: number) {
   return chatRequest<void>(`/${roomId}/read`, { method: 'POST', skipBody: true });
+}
+
+export async function completeChatTrade(room: ChatRoom): Promise<void> {
+  const result = await chatRequest<{ roomId?: number; itemId?: number; salesStatus?: string }>(`/${room.roomId}/complete`, {
+    method: 'POST',
+  });
+  if (result?.roomId !== room.roomId || result.itemId !== room.itemId || result.salesStatus !== 'SOLD') {
+    throw new ApiError('거래 완료 결과를 확인할 수 없어요.');
+  }
+}
+
+export async function submitChatLocation(roomId: number, latitude: number, longitude: number): Promise<void> {
+  const result = await chatRequest<{ roomId?: number; partnerSubmitted?: boolean }>(`/${roomId}/location`, {
+    method: 'POST', body: JSON.stringify({ latitude, longitude }),
+  });
+  if (result?.roomId !== roomId || typeof result.partnerSubmitted !== 'boolean') {
+    throw new ApiError('위치 제출 결과를 확인할 수 없어요.');
+  }
+}
+
+export async function getChatPlaces(roomId: number, radiusM: number): Promise<ChatPlaceRecommendations> {
+  const result = await chatRequest<Partial<ChatPlaceRecommendations>>(`/${roomId}/places?radius=${radiusM}`);
+  if (result?.roomId !== roomId || typeof result.ready !== 'boolean' || typeof result.mySubmitted !== 'boolean' ||
+    typeof result.partnerSubmitted !== 'boolean' || result.radiusM !== radiusM ||
+    !Array.isArray(result.places) || !result.places.every(isChatPlace)) {
+    throw new ApiError('거래 장소 추천을 읽을 수 없어요.');
+  }
+  return result as ChatPlaceRecommendations;
 }
 
 const timeFormatter = new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', hour: 'numeric', minute: '2-digit' });

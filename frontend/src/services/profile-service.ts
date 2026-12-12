@@ -6,6 +6,7 @@ interface MyProfile {
   purchaseCount: number;
   regionCode?: string;
   regionName: string | null;
+  trustScore?: number | null;
 }
 
 export async function getMyProfile(): Promise<MyProfile> {

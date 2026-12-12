@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
-import { router, useLocalSearchParams } from 'expo-router';
+import { router, useIsFocused, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -25,21 +25,28 @@ function SellerProfileScreen({ sellerId }: { sellerId: string }) {
   const [attempt, setAttempt] = useState(0);
   const [blockState, setBlockState] = useState<'idle' | 'pending' | 'blocked'>('idle');
   const blocking = useRef(false);
+  const isFocused = useIsFocused();
 
   useEffect(() => {
-    if (!sellerId) return;
+    if (!sellerId || !isFocused) return;
     let active = true;
 
     void getSellerProfile(sellerId).then(
       (profile) => { if (active) setSeller(profile); },
       () => { if (active) setSeller('error'); }
     );
+    return () => { active = false; };
+  }, [sellerId, attempt, isFocused]);
+
+  useEffect(() => {
+    if (!sellerId || !isFocused) return;
+    let active = true;
     void getSellerItems(sellerId).then(
       (products) => { if (active) setItems(products); },
       () => { if (active) setItems('error'); }
     );
     return () => { active = false; };
-  }, [sellerId, attempt]);
+  }, [sellerId, attempt, isFocused]);
 
   const retry = () => {
     if (seller === 'error') setSeller(undefined);
