@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Alert, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { router, useIsFocused } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -7,8 +7,9 @@ import ScreenHeader from '../components/screen-header';
 import TradeHistoryCard from '../components/trade-history-card';
 import { COLORS } from '../constants/theme';
 import { ApiError } from '../services/api';
+import { authErrorMessage } from '../services/auth-service';
 import { getMyItems, MY_ITEMS_LIMIT, type Item } from '../services/item-service';
-import { getMySales, type Sale } from '../services/trade-service';
+import { getMySales, reopenTestTrade, TEST_TRADE_REOPEN_ENABLED, type Sale } from '../services/trade-service';
 
 const filters = [
   { key: 'all', label: '전체', empty: '아직 등록한 물품이 없어요.' },
@@ -27,6 +28,8 @@ export default function SalesHistoryScreen() {
   const [result, setResult] = useState<Item[] | 'error' | 'guest'>();
   const [sales, setSales] = useState<Sale[] | 'error'>();
   const [attempt, setAttempt] = useState(0);
+  const [reopeningItem, setReopeningItem] = useState<number>();
+  const reopening = useRef(false);
   const isFocused = useIsFocused();
 
   useEffect(() => {
@@ -44,6 +47,33 @@ export default function SalesHistoryScreen() {
     );
     return () => { active = false; };
   }, [attempt, isFocused]);
+
+  const reopen = async (sale: Sale) => {
+    if (reopening.current) return;
+    reopening.current = true;
+    setReopeningItem(sale.itemId);
+    try {
+      await reopenTestTrade(sale);
+      setResult((current) => Array.isArray(current) ? current.map((item) =>
+        String(item.itemId) === String(sale.itemId) ? { ...item, salesStatus: 'ON_SALE' } : item
+      ) : current);
+      setSales((current) => Array.isArray(current) ? current.filter((record) => record.salesId !== sale.salesId) : current);
+      setFilter((current) => current === 'sold' ? 'active' : current);
+    } catch (error) {
+      Alert.alert('판매 완료 취소 실패', authErrorMessage(error));
+    } finally {
+      reopening.current = false;
+      setReopeningItem(undefined);
+      setAttempt((current) => current + 1);
+    }
+  };
+
+  const confirmReopen = (sale: Sale) => {
+    Alert.alert('판매 완료를 취소할까요?', '테스트 거래의 판매·구매 기록을 취소하고 물품을 판매 중으로 돌려요.', [
+      { text: '닫기', style: 'cancel' },
+      { text: '판매 완료 취소', style: 'destructive', onPress: () => void reopen(sale) },
+    ]);
+  };
 
   const items = Array.isArray(result) ? result : [];
   const lists = {
@@ -68,7 +98,10 @@ export default function SalesHistoryScreen() {
       <FlatList
         data={lists[filter]}
         keyExtractor={(item) => String(item.itemId)}
-        renderItem={({ item }) => <SalesCard item={item} sale={salesByItem.get(String(item.itemId))} />}
+        renderItem={({ item }) => (
+          <SalesCard item={item} sale={salesByItem.get(String(item.itemId))} reopeningItem={reopeningItem}
+            onReopen={TEST_TRADE_REOPEN_ENABLED ? confirmReopen : undefined} />
+        )}
         contentContainerStyle={styles.content}
         ListHeaderComponent={
           <View style={styles.intro}>
@@ -119,7 +152,9 @@ export default function SalesHistoryScreen() {
   );
 }
 
-function SalesCard({ item, sale }: { item: Item; sale?: Sale }) {
+function SalesCard({ item, sale, reopeningItem, onReopen }: {
+  item: Item; sale?: Sale; reopeningItem?: number; onReopen?: (sale: Sale) => void;
+}) {
   const sold = item.salesStatus === 'SOLD';
   const status = statuses[item.salesStatus ?? ''];
   const metadata = [
@@ -128,10 +163,16 @@ function SalesCard({ item, sale }: { item: Item; sale?: Sale }) {
     item.aiPhotoVerified ? 'AI 사진 인증' : undefined,
   ].filter(Boolean).join(' · ');
   const canReview = sale?.buyerId != null && !sale.evaluated;
+  const firstAction = onReopen && sale
+    ? {
+        label: reopeningItem === sale.itemId ? '취소 중…' : '판매 완료 취소',
+        onPress: reopeningItem === undefined ? () => onReopen(sale) : undefined,
+      }
+    : { label: '거래 상세' };
 
   return (
     <TradeHistoryCard item={item} status={status} metadata={metadata} actions={sold
-      ? [{ label: '거래 상세' }, {
+      ? [firstAction, {
           label: sale?.evaluated ? '평가 완료' : '후기 작성',
           primary: canReview,
           onPress: canReview ? () => router.push({

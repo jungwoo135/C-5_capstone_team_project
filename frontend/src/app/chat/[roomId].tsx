@@ -12,7 +12,7 @@ import { ApiError } from '../../services/api';
 import { authErrorMessage } from '../../services/auth-service';
 import { CHAT_MESSAGE_MAX_LENGTH, completeChatTrade, formatChatTime, getChatRooms, sendChatMessage, type ChatRoomSummary } from '../../services/chat-service';
 import { getItem } from '../../services/item-service';
-import { getMyPurchases, type Purchase, type TradeRole } from '../../services/trade-service';
+import { getMyPurchases, TEST_TRADE_REOPEN_ENABLED, type Purchase, type TradeRole } from '../../services/trade-service';
 
 const statuses: Record<string, string> = { ON_SALE: '판매 중', RESERVED: '예약 중', SOLD: '판매 완료' };
 const SALE_STATUS_POLL_MS = 3000;
@@ -53,10 +53,14 @@ function ChatConversation({ roomId }: { roomId: number }) {
   const applySummary = useCallback((current: ChatRoomSummary | undefined) => {
     setSummary(current);
     if (current?.salesStatus === 'SOLD') setSaleCompleted(true);
+    else if (TEST_TRADE_REOPEN_ENABLED && (current?.salesStatus === 'ON_SALE' || current?.salesStatus === 'RESERVED')) {
+      setSaleCompleted(false);
+      setReviewPurchase(undefined);
+    }
   }, []);
 
   useFocusEffect(useCallback(() => {
-    if (!validRoom || tradeClosed) return;
+    if (!validRoom || (tradeClosed && !TEST_TRADE_REOPEN_ENABLED)) return;
     let active = true;
     let foreground = AppState.currentState !== 'background' && AppState.currentState !== 'inactive';
     let statusPending = false;
@@ -68,7 +72,7 @@ function ChatConversation({ roomId }: { roomId: number }) {
       let stopPolling = false;
       try {
         const current = await readSummary();
-        stopPolling = current?.salesStatus === 'SOLD';
+        stopPolling = current?.salesStatus === 'SOLD' && !TEST_TRADE_REOPEN_ENABLED;
         if (active) applySummary(current);
       } catch (error) {
         stopPolling = error instanceof ApiError && [401, 403, 404].includes(error.status ?? 0);
@@ -300,7 +304,8 @@ function ChatConversation({ roomId }: { roomId: number }) {
           <View style={styles.dialog} accessibilityViewIsModal>
             <Text accessibilityRole="header" style={styles.dialogTitle}>거래를 완료할까요?</Text>
             <Text style={styles.dialogMessage}>
-              {summary?.partnerNickname || '이 채팅방의 구매자'}님과의 거래로 기록됩니다. 완료하면 채팅이 종료되고 판매 상태를 되돌릴 수 없어요.
+              {summary?.partnerNickname || '이 채팅방의 구매자'}님과의 거래로 기록됩니다. 완료하면 채팅이 종료됩니다.
+              {!TEST_TRADE_REOPEN_ENABLED && ' 판매 상태를 되돌릴 수 없어요.'}
             </Text>
             {tradeError && <Text accessibilityLiveRegion="polite" style={styles.note}>{tradeError}</Text>}
             <View style={styles.dialogActions}>

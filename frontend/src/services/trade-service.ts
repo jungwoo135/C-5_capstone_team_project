@@ -23,6 +23,7 @@ export interface Sale extends TradeHistoryItem {
 export type TradeRole = 'SELLER' | 'BUYER';
 export type ReviewScore = 1 | 2 | 3 | 4 | 5;
 export const REVIEW_TEXT_LIMIT = 500;
+export const TEST_TRADE_REOPEN_ENABLED = process.env.EXPO_PUBLIC_ENABLE_TEST_TRADE_REOPEN === 'true';
 
 interface TradeReview {
   itemId: number;
@@ -79,6 +80,19 @@ export async function getMySales(): Promise<Sale[]> {
     throw new ApiError('판매 내역 응답을 읽을 수 없어요.');
   }
   return result.sales;
+}
+
+export async function reopenTestTrade(sale: Pick<Sale, 'itemId' | 'salesId'>): Promise<void> {
+  requireSecureApi();
+  const { itemId, salesId } = sale;
+  const result = await apiRequest<{ itemId?: number; salesId?: number; salesStatus?: string }>('/api/trades/reopen', {
+    method: 'POST',
+    credentials: 'include',
+    body: JSON.stringify({ itemId, salesId }),
+  });
+  if (result?.itemId !== itemId || result.salesId !== salesId || result.salesStatus !== 'ON_SALE') {
+    throw new ApiError('판매 완료 취소 결과를 확인할 수 없어요.');
+  }
 }
 
 export async function submitTradeReview(review: TradeReview): Promise<'saved' | 'already-reviewed'> {

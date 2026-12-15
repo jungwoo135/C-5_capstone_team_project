@@ -266,13 +266,7 @@ function ListingForm({ item }: { item?: Item }) {
           </View>
 
           {!item && (
-            <>
-              <View style={styles.location}>
-                <Ionicons name="location-outline" size={19} color={COLORS.primary} />
-                <Text style={styles.note}>금광동 · 동네인증 대기</Text>
-              </View>
-              <Text style={styles.notice}>사진과 필수 정보를 입력한 뒤 등록할 수 있어요.</Text>
-            </>
+            <Text style={styles.notice}>사진과 필수 정보를 입력한 뒤 등록할 수 있어요.</Text>
           )}
         </KeyboardAwareScrollView>
 
@@ -314,7 +308,6 @@ const styles = StyleSheet.create({
   recommended: { color: COLORS.primary, fontSize: 12, fontWeight: '700', marginHorizontal: 4 },
   placeholder: { color: COLORS.muted, fontSize: 14 },
   description: { minHeight: 100, paddingTop: 12, paddingBottom: 12, textAlignVertical: 'top' },
-  location: { flexDirection: 'row', alignItems: 'center', gap: 7, marginTop: 12 },
   note: { color: COLORS.muted, fontSize: 12 },
   retry: { alignSelf: 'flex-start', paddingVertical: 12 },
   saveError: { color: COLORS.primary, fontSize: 13, marginBottom: 8 },
