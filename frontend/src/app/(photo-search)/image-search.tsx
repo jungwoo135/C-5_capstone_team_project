@@ -13,7 +13,7 @@ import { ApiError } from '../../services/api';
 import { getCurrentUser } from '../../services/auth-service';
 import type { ImageFormSource } from '../../services/image-form-data';
 import { getListingCategories } from '../../services/listing-service';
-import { PHOTO_SEARCH_DEMO_MODE, searchItemsByPhoto } from '../../services/photo-search-service';
+import { searchItemsByPhoto } from '../../services/photo-search-service';
 
 const palette = {
   background: '#FAF7F2',
@@ -115,16 +115,14 @@ export default function ImageSearchScreen() {
       const session = await getCurrentUser();
       if (!focused.current) return;
       if (!session?.user) throw new ApiError('로그인 후 이용 가능합니다.', 401);
-      const result = PHOTO_SEARCH_DEMO_MODE
-        ? { candidates: [], items: [] }
-        : await searchItemsByPhoto(photo).catch(async (searchError: unknown) => {
-          if (!(searchError instanceof ApiError && (searchError.status === 502 || searchError.status === 503)) || !focused.current) {
-            throw searchError;
-          }
-          const candidates = await getListingCategories();
-          if (!candidates.length) throw searchError;
-          return { candidates, items: [] };
-        });
+      const result = await searchItemsByPhoto(photo).catch(async (searchError: unknown) => {
+        if (!(searchError instanceof ApiError && (searchError.status === 502 || searchError.status === 503)) || !focused.current) {
+          throw searchError;
+        }
+        const candidates = await getListingCategories();
+        if (!candidates.length) throw searchError;
+        return { candidates, items: [] };
+      });
       if (focused.current) {
         setResult({ ...result, photoUri: photo.uri });
         router.push('/image-search-results');

@@ -4,9 +4,6 @@ import { isItem, type Item } from './item-service';
 import { compareItems } from './item-sort';
 import type { ListingCategory } from './listing-service';
 
-export const PHOTO_SEARCH_DEMO_MODE = true;
-const demoFeaturedTitle = '자전거 팝니다';
-
 export interface PhotoSearchResult {
   recommended?: ListingCategory;
   candidates: ListingCategory[];
@@ -46,13 +43,6 @@ export function rankPhotoItems(items: Item[], categories: ListingCategory[]): It
   return [...ranked.values()]
     .sort((a, b) => a.rank - b.rank || compareItems(a.item, b.item, 'newest'))
     .map(({ item }) => item);
-}
-
-export function getPhotoSearchDemoItems(items: Item[]): Item[] {
-  const bicycles = rankPhotoItems(items.filter((item) => item.title.includes('자전거')), []);
-  const featured = bicycles.find((item) => item.title.trim() === demoFeaturedTitle) ?? bicycles[0];
-  if (!featured) return [];
-  return [{ ...featured, title: demoFeaturedTitle }, ...bicycles.filter((item) => item !== featured)];
 }
 
 export async function searchItemsByPhoto(photo: ImageFormSource): Promise<PhotoSearchResult> {

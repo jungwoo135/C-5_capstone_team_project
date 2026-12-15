@@ -8,7 +8,7 @@ import ScreenHeader from '../../components/screen-header';
 import SearchResultRow from '../../components/search-result-row';
 import { COLORS } from '../../constants/theme';
 import { getAvailableItems, type Item } from '../../services/item-service';
-import { getPhotoSearchDemoItems, matchesPhotoCategory, PHOTO_SEARCH_DEMO_MODE, rankPhotoItems } from '../../services/photo-search-service';
+import { matchesPhotoCategory, rankPhotoItems } from '../../services/photo-search-service';
 
 export default function ImageSearchResultsScreen() {
   const { result } = usePhotoSearchResult();
@@ -21,48 +21,12 @@ export default function ImageSearchResultsScreen() {
         <Image source={{ uri: result.photoUri }} style={styles.searchPhoto} resizeMode="cover"
           accessibilityLabel="검색에 사용한 사진" />
       ) : undefined} />
-      {result ? (PHOTO_SEARCH_DEMO_MODE ? <BicycleDemoResults /> : <PhotoSearchResults result={result} />) : (
+      {result ? <PhotoSearchResults result={result} /> : (
         <View style={styles.content}>
           <Text style={styles.feedback}>사진을 선택해 검색해 주세요.</Text>
         </View>
       )}
     </SafeAreaView>
-  );
-}
-
-function BicycleDemoResults() {
-  const [items, setItems] = useState<Item[] | 'error'>();
-  const [attempt, setAttempt] = useState(0);
-
-  useEffect(() => {
-    let active = true;
-    void getAvailableItems().then(
-      (catalog) => { if (active) setItems(getPhotoSearchDemoItems(catalog)); },
-      () => { if (active) setItems('error'); },
-    );
-    return () => { active = false; };
-  }, [attempt]);
-
-  return (
-    <FlatList data={Array.isArray(items) ? items : []} keyExtractor={(item) => String(item.itemId)}
-      renderItem={({ item }) => <SearchResultRow item={item} />} contentContainerStyle={styles.content}
-      ListHeaderComponent={Array.isArray(items) ? (
-        <Text style={[styles.count, styles.header]} accessibilityLiveRegion="polite">검색 결과 {items.length}개</Text>
-      ) : undefined}
-      ListEmptyComponent={items === undefined ? (
-        <ActivityIndicator color={COLORS.primary} accessibilityLabel="검색 결과 불러오는 중" />
-      ) : items === 'error' ? (
-        <View style={styles.empty}>
-          <Text style={styles.feedback}>상품 목록을 불러오지 못했어요.</Text>
-          <Pressable accessibilityRole="button" style={styles.retry} onPress={() => {
-            setItems(undefined);
-            setAttempt((current) => current + 1);
-          }}>
-            <Text style={styles.selectedLabel}>다시 시도</Text>
-          </Pressable>
-        </View>
-      ) : <Text style={styles.feedback}>판매 중인 자전거가 없어요.</Text>}
-    />
   );
 }
 

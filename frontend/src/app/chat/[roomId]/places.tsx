@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { Link, router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { Accuracy, getCurrentPositionAsync, requestForegroundPermissionsAsync } from 'expo-location';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -13,11 +13,6 @@ import { getChatPlaces, submitChatLocation, type ChatPlaceRecommendations } from
 const DEFAULT_RADIUS_M = 1000;
 const MAX_RADIUS_M = 3000;
 const LOCATION_STATUS_POLL_MS = 3000;
-const TRADE_PLACE_DEMO_MODE = true;
-const DEMO_TRADE_PLACE = {
-  name: '양벌리 마을회관',
-  address: '경기 광주시 양촌안길 43-1',
-};
 
 export default function ChatPlacesScreen() {
   const { roomId } = useLocalSearchParams<{ roomId: string }>();
@@ -34,9 +29,6 @@ function ChatPlaces({ roomId }: { roomId: number }) {
   const focused = useRef(false);
   const requestId = useRef(0);
   const locationPending = useRef(false);
-  const showPlaces = TRADE_PLACE_DEMO_MODE
-    ? Boolean(result?.mySubmitted && result.partnerSubmitted)
-    : Boolean(result?.ready);
 
   const refresh = useCallback(async (showLoading = true) => {
     const id = ++requestId.current;
@@ -45,7 +37,7 @@ function ChatPlaces({ roomId }: { roomId: number }) {
     try {
       let places = await getChatPlaces(roomId, DEFAULT_RADIUS_M);
       if (id !== requestId.current) return;
-      if (!TRADE_PLACE_DEMO_MODE && places.ready && places.places.length === 0) {
+      if (places.ready && places.places.length === 0) {
         places = await getChatPlaces(roomId, MAX_RADIUS_M);
       }
       if (id === requestId.current) setResult(places);
@@ -70,13 +62,13 @@ function ChatPlaces({ roomId }: { roomId: number }) {
   }, [refresh, validRoom]));
 
   useEffect(() => {
-    if (!result?.mySubmitted || showPlaces || loading || submitting || loadError) return;
+    if (!result?.mySubmitted || result.ready || loading || submitting || loadError) return;
     const id = requestId.current;
     const timer = setTimeout(() => {
       if (focused.current && id === requestId.current && !locationPending.current) void refresh(false);
     }, LOCATION_STATUS_POLL_MS);
     return () => clearTimeout(timer);
-  }, [loadError, loading, refresh, result, showPlaces, submitting]);
+  }, [loadError, loading, refresh, result, submitting]);
 
   const submitLocation = async () => {
     if (locationPending.current) return;
@@ -117,11 +109,7 @@ function ChatPlaces({ roomId }: { roomId: number }) {
       </View>
 
       <ScrollView contentContainerStyle={styles.content}>
-        <Text style={styles.note}>
-          {TRADE_PLACE_DEMO_MODE
-            ? '두 사람이 현재 위치를 각각 제출하면 시연용 거래 장소를 안내해요.'
-            : '두 사람이 현재 위치를 각각 제출하면, 중간 지점 주변의 거래 장소를 추천해요.'}
-        </Text>
+        <Text style={styles.note}>두 사람이 현재 위치를 각각 제출하면 중간 지점 주변의 거래 장소를 추천해요.</Text>
         {!validRoom && <Text style={styles.note}>채팅방을 찾을 수 없어요.</Text>}
         {loading && !result && <ActivityIndicator color={COLORS.primary} accessibilityLabel="거래 장소 불러오는 중" />}
         {loadError && <Text accessibilityLiveRegion="polite" style={styles.note}>{loadError}</Text>}
@@ -140,24 +128,13 @@ function ChatPlaces({ roomId }: { roomId: number }) {
               </Text>
             </Pressable>
             {locationError && <Text accessibilityLiveRegion="polite" style={styles.note}>{locationError}</Text>}
-            {!showPlaces && result.mySubmitted && (
+            {!result.ready && result.mySubmitted && (
               <Text style={styles.note}>상대방이 위치를 제출하면 추천 장소가 자동으로 표시돼요.</Text>
             )}
-            {showPlaces && (
+            {result.ready && (
               <View style={styles.results}>
                 <Text accessibilityRole="header" style={styles.sectionTitle}>추천 장소</Text>
-                {TRADE_PLACE_DEMO_MODE ? (
-                  <View style={styles.placeCard}>
-                    <Ionicons name="location-outline" size={22} color={COLORS.primary} />
-                    <View style={styles.placeContent}>
-                      <Text style={styles.placeName}>{DEMO_TRADE_PLACE.name}</Text>
-                      <Text style={styles.note}>{DEMO_TRADE_PLACE.address}</Text>
-                      <Link style={styles.action} href={`https://map.kakao.com/link/search/${encodeURIComponent(DEMO_TRADE_PLACE.address)}`}>
-                        지도에서 보기
-                      </Link>
-                    </View>
-                  </View>
-                ) : result.places.length > 0 ? result.places.map((place) => (
+                {result.places.map((place) => (
                   <View key={place.placeId} style={styles.placeCard}>
                     <Ionicons name={place.placeType === 'POLICE' ? 'shield-checkmark-outline' : 'videocam-outline'}
                       size={22} color={COLORS.primary} />
@@ -167,7 +144,8 @@ function ChatPlaces({ roomId }: { roomId: number }) {
                       <Text style={styles.note}>{place.placeType === 'POLICE' ? '경찰관서' : 'CCTV 밀집 구역'} · 중간 지점에서 {Math.round(place.distanceM).toLocaleString('ko-KR')}m</Text>
                     </View>
                   </View>
-                )) : (
+                ))}
+                {result.places.length === 0 && (
                   <Text style={styles.note}>두 사람의 중간 지점에서 반경 {result.radiusM / 1000}km 안에 등록된 추천 장소가 없어요.</Text>
                 )}
               </View>
