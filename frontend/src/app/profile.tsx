@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -9,13 +9,12 @@ import HomeMenu from '../components/home-menu';
 import ProfileIdentity from '../components/profile-identity';
 import { COLORS } from '../constants/theme';
 import { useRegistrationAccess } from '../hooks/use-registration-access';
-import { authErrorMessage, logout } from '../services/auth-service';
 import { DEFAULT_PROFILE_BIO, getLocalAvatarUri, getLocalProfile, type LocalProfileEdits } from '../services/local-profile-service';
 import { getMyProfile, getMyWishlistCount } from '../services/profile-service';
 
 const trades = [
   { label: '판매 내역', icon: 'cube-outline', count: 'sales', href: '/sales-history' },
-  { label: '구매 내역', icon: 'bag-handle-outline', count: 'purchases', href: undefined },
+  { label: '구매 내역', icon: 'bag-handle-outline', count: 'purchases', href: '/purchase-history' },
   { label: '관심 물건', icon: 'heart-outline', count: 'wishlist', href: '/wishlist' },
 ] as const;
 
@@ -35,7 +34,6 @@ function goToLogin() {
 export default function ProfileScreen() {
   const { user, openRegistration } = useRegistrationAccess();
   const [menuOpen, setMenuOpen] = useState(false);
-  const [loggingOut, setLoggingOut] = useState(false);
   const [details, setDetails] = useState<ProfileDetails>();
   const [localProfile, setLocalProfile] = useState<{ userId: number; edits: LocalProfileEdits }>();
   const [attempt, setAttempt] = useState(0);
@@ -70,19 +68,9 @@ export default function ProfileScreen() {
   const edits = user && localProfile?.userId === user.userId ? localProfile.edits : undefined;
   const regionName = user ? edits?.neighborhood?.regionName ?? currentDetails?.profile?.regionName ?? user.regionName : undefined;
   const bio = edits?.bio ?? DEFAULT_PROFILE_BIO;
-
-  const signOut = async () => {
-    if (loggingOut) return;
-    setLoggingOut(true);
-    try {
-      await logout();
-      goToLogin();
-    } catch (error) {
-      Alert.alert('로그아웃', authErrorMessage(error));
-    } finally {
-      setLoggingOut(false);
-    }
-  };
+  const trustScore = currentDetails?.profile?.trustScore ?? user?.trustScore;
+  const hasTrustScore = typeof trustScore === 'number' && Number.isFinite(trustScore)
+    && trustScore >= 0 && trustScore <= 100;
 
   return (
     <SafeAreaView style={styles.screen} edges={['top', 'bottom']}>
@@ -93,7 +81,7 @@ export default function ProfileScreen() {
           <Ionicons name="menu" size={25} color={COLORS.text} />
         </Pressable>
         <Text accessibilityRole="header" style={styles.heading}>프로필</Text>
-        <Pressable disabled accessibilityRole="button" style={styles.settings}>
+        <Pressable accessibilityRole="button" style={styles.settings} onPress={() => router.push('/settings')}>
           <Text style={styles.actionText}>설정</Text>
         </Pressable>
       </View>
@@ -105,20 +93,18 @@ export default function ProfileScreen() {
           <>
             <ProfileIdentity nickname={edits?.nickname ?? user.nickname} subtitle={user.email}
               imageUri={getLocalAvatarUri(user.userId, edits?.avatar)} />
+            {hasTrustScore && (
+              <View style={styles.trustBadge}>
+                <Text style={styles.actionText}>신뢰 점수 {trustScore}점 / 100점</Text>
+              </View>
+            )}
             {bio ? <Text style={styles.intro}>{bio}</Text> : null}
             <View style={styles.accountCard}>
               <Text style={styles.actionText}>인증 상태</Text>
             </View>
-            <View style={styles.actions}>
-              <Pressable disabled={loggingOut} accessibilityRole="button" style={styles.secondaryButton}
-                onPress={() => router.push('/profile-edit')}>
-                <Text style={styles.actionText}>프로필 수정</Text>
-              </Pressable>
-              <Pressable disabled={loggingOut} accessibilityRole="button" style={styles.secondaryButton}
-                onPress={signOut}>
-                <Text style={styles.actionText}>{loggingOut ? '로그아웃 중…' : '로그아웃'}</Text>
-              </Pressable>
-            </View>
+            <Pressable accessibilityRole="button" style={styles.secondaryButton} onPress={() => router.push('/profile-edit')}>
+              <Text style={styles.actionText}>프로필 수정</Text>
+            </Pressable>
           </>
         ) : (
           <View style={styles.accountCard}>
@@ -197,6 +183,10 @@ const styles = StyleSheet.create({
   },
   body: { flex: 1 },
   content: { paddingHorizontal: 24, paddingTop: 6, paddingBottom: 24 },
+  trustBadge: {
+    alignSelf: 'flex-start', marginTop: 8, paddingHorizontal: 12, paddingVertical: 6,
+    borderRadius: 14, backgroundColor: COLORS.primaryLight,
+  },
   intro: { color: COLORS.muted, fontSize: 12, marginTop: 8, marginBottom: 8 },
   muted: { color: COLORS.muted, fontSize: 13 },
   accountCard: {
@@ -209,9 +199,8 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.primary, borderRadius: 12,
   },
   loginLabel: { color: COLORS.white, fontSize: 14, fontWeight: '800' },
-  actions: { flexDirection: 'row', gap: 8, marginTop: 8 },
   secondaryButton: {
-    minHeight: 40, flex: 1, backgroundColor: COLORS.surface, borderRadius: 12,
+    minHeight: 40, marginTop: 8, backgroundColor: COLORS.surface, borderRadius: 12,
     alignItems: 'center', justifyContent: 'center',
   },
   actionText: { color: COLORS.primary, fontSize: 13, fontWeight: '800' },

@@ -20,7 +20,7 @@ import { COLORS } from '../constants/theme';
 import { ApiError } from '../services/api';
 import { authErrorMessage, getCurrentUser } from '../services/auth-service';
 import { getItem, type Item } from '../services/item-service';
-import { createListing, isListingCategory, updateListing, uploadListingImage, type ListingChanges } from '../services/listing-service';
+import { authenticateListingPhoto, createListing, isListingCategory, updateListing, uploadListingImage, type ListingChanges } from '../services/listing-service';
 
 const palette = {
   background: '#FAF7F2',
@@ -103,7 +103,9 @@ function ListingForm({ item }: { item?: Item }) {
   const [title, setTitle] = useState(item?.title ?? '');
   const [price, setPrice] = useState(item ? String(item.price) : '');
   const [description, setDescription] = useState(item?.content ?? '');
-  const [submitting, setSubmitting] = useState(false);
+  const [submission, setSubmission] = useState<'saving' | 'authenticating'>();
+  const [published, setPublished] = useState<{ id: string; photoAuth?: 'unverified' | 'unavailable' }>();
+  const submitting = submission !== undefined;
   const [saveError, setSaveError] = useState<string>();
   const focused = useRef(false);
   const publishing = useRef(false);
@@ -140,15 +142,17 @@ function ListingForm({ item }: { item?: Item }) {
 
   useFocusEffect(useCallback(() => {
     focused.current = true;
+    if (published) router.replace({ pathname: '/product/[id]', params: published });
     return () => { focused.current = false; };
-  }, []));
+  }, [published]));
 
   const submit = async () => {
     if (!canSubmit || publishing.current) return;
     publishing.current = true;
-    setSubmitting(true);
+    setSubmission('saving');
     setSaveError(undefined);
     Keyboard.dismiss();
+    let created = false;
     try {
       if (item) {
         await updateListing(item.itemId, changes);
@@ -166,15 +170,21 @@ function ListingForm({ item }: { item?: Item }) {
         content: trimmedDescription,
         itemImage: uploaded.url,
       });
-      if (focused.current) router.replace({ pathname: '/product/[id]', params: { id: String(itemId) } });
+      created = true;
+      setSubmission('authenticating');
+      const verified = await authenticateListingPhoto(itemId, uploaded.fileName).catch(() => undefined);
+      const photoAuth = verified === false ? 'unverified' : verified === undefined ? 'unavailable' : undefined;
+      setPublished({ id: String(itemId), photoAuth });
     } catch (error) {
       if (focused.current) {
         if (item) setSaveError(authErrorMessage(error));
         else Alert.alert('물건 등록', authErrorMessage(error));
       }
     } finally {
-      publishing.current = false;
-      if (focused.current) setSubmitting(false);
+      if (!created) {
+        publishing.current = false;
+        setSubmission(undefined);
+      }
     }
   };
 
@@ -256,13 +266,7 @@ function ListingForm({ item }: { item?: Item }) {
           </View>
 
           {!item && (
-            <>
-              <View style={styles.location}>
-                <Ionicons name="location-outline" size={19} color={COLORS.primary} />
-                <Text style={styles.note}>금광동 · 동네인증 대기</Text>
-              </View>
-              <Text style={styles.notice}>사진과 필수 정보를 입력한 뒤 등록할 수 있어요.</Text>
-            </>
+            <Text style={styles.notice}>사진과 필수 정보를 입력한 뒤 등록할 수 있어요.</Text>
           )}
         </KeyboardAwareScrollView>
 
@@ -271,7 +275,8 @@ function ListingForm({ item }: { item?: Item }) {
           <Pressable disabled={!canSubmit} accessibilityRole="button" onPress={submit}
             style={[styles.submit, !canSubmit && styles.submitDisabled]}>
             <Text style={[styles.submitLabel, !canSubmit && styles.submitLabelDisabled]}>
-              {item ? (submitting ? '저장 중…' : '저장하기') : (submitting ? '등록 중…' : '등록하기')}
+              {submission === 'authenticating' ? 'AI 사진 인증 중…' : item
+                ? (submitting ? '저장 중…' : '저장하기') : (submitting ? '등록 중…' : '등록하기')}
             </Text>
           </Pressable>
         </View>
@@ -303,7 +308,6 @@ const styles = StyleSheet.create({
   recommended: { color: COLORS.primary, fontSize: 12, fontWeight: '700', marginHorizontal: 4 },
   placeholder: { color: COLORS.muted, fontSize: 14 },
   description: { minHeight: 100, paddingTop: 12, paddingBottom: 12, textAlignVertical: 'top' },
-  location: { flexDirection: 'row', alignItems: 'center', gap: 7, marginTop: 12 },
   note: { color: COLORS.muted, fontSize: 12 },
   retry: { alignSelf: 'flex-start', paddingVertical: 12 },
   saveError: { color: COLORS.primary, fontSize: 13, marginBottom: 8 },

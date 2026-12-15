@@ -1,14 +1,8 @@
-import { File as LocalFile } from 'expo-file-system';
 import type { ImagePickerAsset } from 'expo-image-picker';
 import { ApiError, apiRequest, requireSecureApi } from './api';
+import { createImageFormData } from './image-form-data';
 
 const categoryNames = ['가전·디지털', '의류·패션', '도서', '생활·주방', '기타'];
-const imageTypes: Record<string, string> = {
-  jpg: 'image/jpeg',
-  jpeg: 'image/jpeg',
-  png: 'image/png',
-  webp: 'image/webp',
-};
 
 export interface ListingCategory {
   categoryId: number;
@@ -49,24 +43,10 @@ export async function getListingCategories(): Promise<ListingCategory[]> {
 
 export async function uploadListingImage(photo: ImagePickerAsset): Promise<UploadedListingImage> {
   requireSecureApi();
-  const file = photo.file ?? new LocalFile(photo.uri);
-  if (file.size === 0) {
-    throw new ApiError('선택한 사진을 읽을 수 없어요. 사진을 다시 선택해 주세요.');
-  }
-  if (file.size > 5 * 1024 * 1024) {
-    throw new ApiError('5MB 이하의 사진을 선택해 주세요.');
-  }
-  const extension = (photo.fileName ?? photo.uri).split(/[?#]/)[0].split('.').pop()?.toLowerCase() ?? '';
-  const mimeType = (photo.file?.type || photo.mimeType || imageTypes[extension] || file.type || 'image/jpeg').toLowerCase();
-  if (!Object.values(imageTypes).includes(mimeType)) {
-    throw new ApiError('JPG, PNG 또는 WebP 사진을 선택해 주세요.');
-  }
-  const form = new FormData();
-  form.append('image', file);
 
   const uploaded = await apiRequest<UploadedListingImage>('/api/uploads', {
     method: 'POST',
-    body: form,
+    body: createImageFormData(photo),
     credentials: 'include',
     timeoutMs: 30000,
   });
@@ -99,6 +79,20 @@ export async function createListing(data: ListingInput): Promise<number> {
     throw new ApiError('등록 결과를 확인할 수 없습니다. 최근 등록 목록을 확인해 주세요.');
   }
   return result.itemId;
+}
+
+export async function authenticateListingPhoto(itemId: number, fileName: string): Promise<boolean> {
+  requireSecureApi();
+  const result = await apiRequest<{ itemId?: number; photoVerified?: boolean }>(`/api/items/${itemId}/authenticate`, {
+    method: 'POST',
+    body: JSON.stringify({ authType: 'PHOTO', fileName }),
+    credentials: 'include',
+    timeoutMs: 15000,
+  });
+  if (result?.itemId !== itemId || typeof result.photoVerified !== 'boolean') {
+    throw new ApiError('사진 인증 결과를 확인할 수 없어요.');
+  }
+  return result.photoVerified;
 }
 
 export async function updateListing(itemId: number | string, changes: ListingChanges): Promise<void> {

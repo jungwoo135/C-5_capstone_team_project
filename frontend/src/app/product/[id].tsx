@@ -12,7 +12,7 @@ import {
 import { StatusBar } from 'expo-status-bar';
 
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { router, useFocusEffect, useIsFocused, useLocalSearchParams } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { COLORS } from '../../constants/theme';
@@ -24,9 +24,9 @@ import { openChat } from '../../services/chat-service';
 import { getItem, type Item } from '../../services/item-service';
 
 export default function ProductDetailScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, photoAuth } = useLocalSearchParams<{ id: string; photoAuth?: string }>();
   const itemId = typeof id === 'string' ? id.trim() : '';
-  return <ProductDetail key={itemId} itemId={itemId} />;
+  return <ProductDetail key={itemId} itemId={itemId} photoAuth={photoAuth} />;
 }
 
 function goBack() {
@@ -37,10 +37,11 @@ function goBack() {
   }
 }
 
-function ProductDetail({ itemId }: { itemId: string }) {
+function ProductDetail({ itemId, photoAuth }: { itemId: string; photoAuth?: string }) {
   const [result, setResult] = useState<Item | null | 'error'>();
   const [attempt, setAttempt] = useState(0);
   const [openingChat, setOpeningChat] = useState(false);
+  const isFocused = useIsFocused();
   const chatPending = useRef(false);
   const focused = useRef(false);
 
@@ -50,7 +51,7 @@ function ProductDetail({ itemId }: { itemId: string }) {
   }, []));
 
   useEffect(() => {
-    if (!itemId) return;
+    if (!itemId || !isFocused) return;
 
     let active = true;
     getItem(itemId).then(
@@ -58,13 +59,13 @@ function ProductDetail({ itemId }: { itemId: string }) {
         if (active) setResult(item);
       },
       () => {
-        if (active) setResult('error');
+        if (active) setResult((current) => current ?? 'error');
       }
     );
     return () => {
       active = false;
     };
-  }, [itemId, attempt]);
+  }, [itemId, isFocused, attempt]);
 
   const retry = () => {
     setResult(undefined);
@@ -244,7 +245,11 @@ function ProductDetail({ itemId }: { itemId: string }) {
         <Text style={styles.certificationNotice}>
           {product.aiPhotoVerified
             ? 'AI 사진 인증 완료'
-            : '상품 인증은 별도 검토가 필요해요.'}
+            : photoAuth === 'unavailable'
+              ? '매물이 등록됐어요. AI 사진 인증 결과를 확인할 수 없어요.'
+              : photoAuth === 'unverified'
+                ? '매물이 등록됐어요. 대표 사진이 AI 인증 기준을 충족하지 못했어요.'
+                : '상품 인증은 별도 검토가 필요해요.'}
         </Text>
       </ScrollView>
 
